@@ -1,0 +1,42 @@
+{
+  "name": "survey-ai-server",
+  "version": "0.1.0",
+  "description": "The AI server of SurveyJS: builds the prompts of the AI features of SurveyJS Form Library and Survey Creator and runs one step of the SurveyJS AI protocol against a model provider.",
+  "license": "MIT",
+  "homepage": "https://surveyjs.io/",
+  "author": "DevSoft Baltic OU <info@devsoftbaltic.com>",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./providers/anthropic": { "types": "./dist/providers/anthropic.d.ts", "default": "./dist/providers/anthropic.js" },
+    "./providers/openai": { "types": "./dist/providers/openai.d.ts", "default": "./dist/providers/openai.js" },
+    "./providers/mock": { "types": "./dist/providers/mock.d.ts", "default": "./dist/providers/mock.js" }
+  },
+  "files": ["dist", "PROTOCOL.md", "README.md", "LICENSE"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node scripts/build-bundle.mjs && tsc -p tsconfig.json",
+    "build:bundle": "node scripts/build-bundle.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "survey-core": "file:../survey-library/packages/survey-core/build"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": { "optional": true }
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@types/node": "^22",
+    "jsdom": "^25.0.1",
+    "survey-creator-core": "file:../survey-creator/packages/survey-creator-core/build",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}
