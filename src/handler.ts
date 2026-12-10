@@ -120,8 +120,14 @@ function capsError(body: AIStepRequest, caps: any): string | undefined {
   const client: any = body.client;
   if (!client || typeof client !== "object" || typeof client.name !== "string" || !client.name || client.name.length > 100) return "client missing";
   if (typeof body.conversationId !== "string" || typeof body.requestId !== "string" || typeof body.step !== "number") return "ids missing";
+  if (body.mode !== "propose" && body.mode !== "apply") return "mode";
+  // the locale codes go into the system prompt (localeLine), so anything but a code is refused
+  const locale: any = body.locale;
+  if (locale !== undefined && (!locale || typeof locale !== "object" ||
+    [locale.ui, locale.editing].some(v => v !== undefined && (typeof v !== "string" || !/^[A-Za-z0-9_-]{0,35}$/.test(v))))) return "locale";
   if (body.messages.length > caps.messages) return "too many messages";
   for (const m of body.messages as any[]) {
+    if (!m || typeof m !== "object" || Array.isArray(m)) return "bad message";
     if (m.role === "user" && (typeof m.text !== "string" || m.text.length > caps.userText)) return "user text";
     if (m.role === "tool" && JSON.stringify(m.result ?? null).length > caps.toolResultBytes + 1024) return "tool result too large";
     if (!["user", "assistant", "tool"].includes(m.role)) return "bad role";
@@ -165,7 +171,8 @@ export function createAIHandler(options: AIHandlerOptions): (req: Request) => Pr
     const supported = { protocol: manifest.protocol as Array<string> };
     const protocol = negotiateProtocol(body.protocol, supported.protocol);
     if (!protocol) return json(400, { code: "PROTOCOL_UNSUPPORTED", message: "Protocol " + body.protocol + " is not supported.", supported });
-    const ctx = manifest.contexts[body.contextType];
+    // own keys only: "constructor" or "__proto__" is not a context
+    const ctx = Object.prototype.hasOwnProperty.call(manifest.contexts, body.contextType) ? manifest.contexts[body.contextType] : undefined;
     if (!ctx) return json(400, { code: "CONTEXT_TYPE_UNSUPPORTED", message: "Unknown context type.", supported });
     // a context may raise the limits (the survey assistant: more steps and calls per step)
     const limits = { ...manifest.limits, ...(ctx.limits || {}), caps: { ...manifest.limits.caps, ...(ctx.limits?.caps || {}) } };
@@ -194,9 +201,11 @@ export function createAIHandler(options: AIHandlerOptions): (req: Request) => Pr
         try {
           send("status", { phase: "thinking" });
           const result = await runStep(options.provider, bundle, ctx, limits, tools, body, loadedEarlier, abort.signal, () => send("status", { phase: "loading_instructions" }), log);
+          // a step is metered even when every call was dropped: the provider was paid for it
+          options.onUsage?.({ userId, requestId: body.requestId, step, contextType: body.contextType, client: body.client.name, usage: result.usage });
           if (!result.calls.length) {
             send("error", { error: { code: "LLM_INVALID_OUTPUT", message: "The model produced no valid tool call." } });
-            send("done", { stepsLeft: limits.maxSteps - step - 1 });
+            send("done", { usage: result.usage, stepsLeft: limits.maxSteps - step - 1 });
             return;
           }
           for (const c of result.calls) {
@@ -206,7 +215,6 @@ export function createAIHandler(options: AIHandlerOptions): (req: Request) => Pr
           const message: AIStepAssistantMessage = { role: "assistant", toolCalls: result.calls, sig: `${body.requestId}.${step}.${mac}` };
           if (result.loaded.length) message.loadedInstructions = result.loaded;
           send("assistant", { message });
-          options.onUsage?.({ userId, requestId: body.requestId, step, contextType: body.contextType, client: body.client.name, usage: result.usage });
           send("done", { usage: result.usage, stepsLeft: limits.maxSteps - step - 1 });
         } catch (e: any) {
           const timedOut = abort.signal.reason instanceof Error && abort.signal.reason.message === "timeout";
@@ -235,7 +243,8 @@ async function runStep(provider: AIProvider, bundle: LoadedBundle, ctx: any, lim
   const caps = limits.caps;
   // a context with variants gets the file of its request's variant (the property context: one per propertyKind)
   const variant = ctx.variants ? ctx.variants.files[latestContext(body)?.[ctx.variants.key]] : undefined;
-  const localeLine = String(ctx.localeLine || defaultLocaleLine).replace("{ui}", body.locale?.ui || "en").replace("{editing}", body.locale?.editing || "default");
+  const localeLine = String(ctx.localeLine || defaultLocaleLine)
+    .split("{ui}").join(body.locale?.ui || "en").split("{editing}").join(body.locale?.editing || "default");
   const system = [...ctx.always.map((f: string) => files[f]), files[ctx.root], ...(variant && files[variant] ? [files[variant]] : []),
     ...[...loadedEarlier].filter(n => ctx.loadable[n]).map(n => files[ctx.loadable[n]])].join("\n\n---\n\n") +
     "\n\n---\n\n" + localeLine + contextInstructionsSection(latestContext(body), log);
