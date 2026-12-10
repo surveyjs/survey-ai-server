@@ -32,8 +32,9 @@ export interface AIHandlerOptions {
   log?: (event: object) => void;
 }
 
-// <package>/dist/bundle: the same folder from src/ (the tests) and from dist/ (the published code)
-export const defaultBundlePath = fileURLToPath(new URL("../dist/bundle", import.meta.url));
+// <package>/dist/bundle: the same folder from src/ (the tests) and from dist/ (the published code). A path, not
+// new URL("...", import.meta.url): bundlers (Vite, webpack) rewrite that pattern into the URL of an asset
+export const defaultBundlePath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "bundle");
 // the last line of every system prompt; a context of the manifest may have its own (localeLine)
 const defaultLocaleLine = "The Creator UI locale is \"{ui}\"; the survey editing locale is \"{editing}\".";
 
