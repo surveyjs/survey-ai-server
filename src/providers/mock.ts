@@ -6,6 +6,7 @@
 import type { AIProvider, ProviderMessage } from "../handler.js";
 import { answerSurvey } from "./mock-survey.js";
 import { answerElement, answerProperty } from "./mock-property.js";
+import { answerFilter } from "./mock-filter.js";
 
 type Call = { id: string, name: string, args: any };
 let nextId = 1;
@@ -28,6 +29,8 @@ function answer(messages: ProviderMessage[]): Call[] {
   const ctx = [...users].reverse().find(u => u.d && typeof u.d.context === "object")?.d.context;
   const last = messages[messages.length - 1];
   if (!ctx) return [call("reply", { kind: "failure", text: "I did not receive the survey context." })];
+  // a Filter Control's filter (contextType "filter"): mock-filter.ts
+  if (ctx.kind === "filter") return answerFilter(messages, ctx);
   // the toolbar's survey assistant (contextType "survey"): mock-survey.ts
   if (ctx.kind === "survey") return answerSurvey(messages as any, ctx);
   // the strong contexts of the property kinds and of one element: mock-property.ts

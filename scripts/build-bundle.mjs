@@ -39,6 +39,17 @@ export function renderExpressionSyntax(sections, guideVersion) {
   return lines.join("\n");
 }
 
+// the sections of the expression guide a filter needs: the ones about survey questions (references, scopes, derived
+// keys) do not apply to the fields of a list
+export const filterGuideSections = ["Literals", "Comparison", "Logic", "Empty values", "Several values", "Arithmetic", "Functions"];
+
+// the synchronous functions a filter may call: a filter over records waits for none
+export function renderFilterFunctions(functions) {
+  const lines = ["# Functions you may call", "", "Generated from the functions registered in survey-core. Call only these.", ""];
+  functions.filter(f => !f.isAsync).forEach(f => lines.push("- " + (f.signature || f.name + "()") + (f.description ? " - " + f.description : "")));
+  return lines.join("\n") + "\n";
+}
+
 export async function buildBundle({ srcDir = path.join(pkgRoot, "prompts") } = {}) {
   const surveyCore = await import("survey-core");
   const source = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.source.json"), "utf8"));
@@ -48,6 +59,9 @@ export async function buildBundle({ srcDir = path.join(pkgRoot, "prompts") } = {
     files[rel] = lf(fs.readFileSync(path.join(srcDir, rel), "utf8"));
   }
   files["contexts/expression/expression-syntax.md"] = renderExpressionSyntax(surveyCore.expressionGuideSections, surveyCore.expressionGuideVersion);
+  files["contexts/filter/expression-syntax.md"] = renderExpressionSyntax(
+    surveyCore.expressionGuideSections.filter(s => filterGuideSections.includes(s.title)), surveyCore.expressionGuideVersion);
+  files["contexts/filter/functions.md"] = renderFilterFunctions(surveyCore.getExpressionFunctions());
   // load_instructions of each protocol version lists every name a context may load; the server accepts only the
   // names of the request's context
   const names = [];

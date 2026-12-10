@@ -154,6 +154,24 @@
           "setPropertyValue": 20000
         }
       }
+    },
+    "filter": {
+      "root": "contexts/filter/root.md",
+      "always": [
+        "contexts/filter/safety.md",
+        "contexts/filter/expression-syntax.md",
+        "contexts/filter/functions.md"
+      ],
+      "loadable": {},
+      "tools": [
+        "propose_filter",
+        "ask_user",
+        "reply"
+      ],
+      "localeLine": "The UI locale is \"{ui}\"; the survey locale is \"{editing}\".",
+      "limits": {
+        "maxSteps": 6
+      }
     }
   },
   "limits": {

@@ -11,7 +11,8 @@
     "expression",
     "survey",
     "property",
-    "element"
+    "element",
+    "filter"
   ],
   "inputSchema": {
     "type": "object",
