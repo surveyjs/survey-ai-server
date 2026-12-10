@@ -91,3 +91,11 @@ describe("Survey Creator's AI plugin against the handler", () => {
     expect(model.messages[model.messages.length - 1].proposal.value).toBe("{age} > 18");
   });
 });
+
+describe("a Filter Control's question (final review)", () => {
+  test("the respondent sees the candidate fields in the question's text", async () => {
+    const res = await askFilter(new SurveyModel({ elements: [{ type: "filter", name: "f1", fields }] }), "the good ones");
+    expect(res.status).toBe("empty");
+    ["name", "country", "age"].forEach(t => expect(res.explanation.toLowerCase(), t).toContain(t));
+  });
+});

@@ -62,5 +62,6 @@ value and `{rowTitle}` its text; compare `{rowValue}` with the values, never wit
   `propose_filter` again.
 - When the description cannot be expressed with the listed fields, do not guess: call `reply` with `kind: "info"` and
   say why, in the UI locale.
-- When the description fits several fields equally, call `ask_user` with one short question in the UI locale and the
+- When the description fits several fields equally, call `ask_user` with one short question in the UI locale that
+  names the candidate fields by their titles: a Filter Control shows only the text of the question. Also give the
   fields as options (`id`: the field name, `label`: its title).

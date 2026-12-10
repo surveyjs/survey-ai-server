@@ -44,7 +44,10 @@ export function answerFilter(messages: ProviderMessage[], ctx: any): Call[] {
   }
   const parts = build(text, fields);
   if (!parts.length) {
-    return [call("ask_user", { question: "Which field should the filter check?", allowFreeText: true,
+    // a Filter Control shows only the question's text, so the question names the fields
+    const titles = fields.slice(0, 6).map(f => String(f.title || f.name));
+    const list = titles.length > 1 ? titles.slice(0, -1).join(", ") + " or " + titles[titles.length - 1] : titles.join("");
+    return [call("ask_user", { question: "Which field should the filter check: " + list + "?", allowFreeText: true,
       options: fields.slice(0, 6).map(f => ({ id: String(f.name), label: String(f.title || f.name) })) })];
   }
   let value = parts.join(" and ");

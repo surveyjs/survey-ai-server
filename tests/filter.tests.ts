@@ -99,3 +99,14 @@ describe("mock: filter", () => {
     expect([asked[0].name, asked[0].args.options.map((o: any) => o.id)]).toEqual(["ask_user", ["name", "country", "age"]]);
   });
 });
+
+// the final review: a Filter Control shows only the text of an ask_user question, never its options
+describe("a question to a respondent", () => {
+  test("root.md: the question itself names the candidate fields", () => {
+    expect(read("contexts/filter/root.md")).toMatch(/question[^.]*names the candidate fields by their titles/);
+  });
+  test("mock: the question names the fields by their titles", () => {
+    const question: string = askMock("the good ones")[0].args.question;
+    ["Name", "Country", "Age"].forEach(t => expect(question, t).toContain(t));
+  });
+});
