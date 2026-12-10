@@ -25,3 +25,14 @@ describe("PROTOCOL.md", () => {
     Object.keys(manifest.contexts).forEach(c => expect(text, c).toContain("`" + c + "`"));
   });
 });
+
+describe("PROTOCOL.md §9.8 (final review)", () => {
+  test("names every code and event the handler logs, and no more", () => {
+    const section = doc().split("### 9.8")[1].split("\n## ")[0];
+    const logged = new Set<string>(["TIMEOUT", "LLM_UNAVAILABLE"]);
+    for (const m of source("src/handler.ts").matchAll(/log\(\{ (?:code|event): "([A-Za-z_]+)"/g)) logged.add(m[1]);
+    expect(logged.size).toBeGreaterThan(4);
+    logged.forEach(c => expect(section, c).toContain("`" + c + "`"));
+    expect(section).not.toContain("the error codes of §7");
+  });
+});

@@ -193,9 +193,15 @@ safety rules. It is logged by its length only and is not repeated in the data th
 
 ### 9.8 Logs
 
-The `log` hook gets codes, tool names and lengths - never user text, context or model output: the error codes of §7,
-`DROPPED` with the tool and the reason of a dropped call (§9.5) and `context_instructions` with the length of the
-application's instructions (§9.7).
+The `log` hook gets codes, tool names and lengths - never user text, context or model output:
+
+- `BUNDLE_UNAVAILABLE` when the instruction bundle cannot be loaded;
+- `HISTORY_TAMPERED` when an assistant turn fails verification;
+- `LLM_UNAVAILABLE` and `TIMEOUT` with the provider's HTTP status, when there is one;
+- `DROPPED` with the tool and the reason of a dropped call (§9.5);
+- `context_instructions` with the length of the application's instructions (§9.7).
+
+The other refusals of §7 are not logged: the host's `auth` and `rateLimit` hooks see their own answers.
 
 ## 10. Changes from the prototype protocol
 
