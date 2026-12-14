@@ -39,3 +39,28 @@ describe("PROTOCOL.md §9.8 (final review)", () => {
     expect(section).not.toContain("the error codes of §7");
   });
 });
+
+// stage 4.3: the prompts are the libraries', the server has no bundle of its own, and a browser can build the prompt itself
+describe("README.md and PROTOCOL.md after the prompts moved to the libraries", () => {
+  const readme = (): string => source("README.md");
+  test("no removed API is mentioned", () => {
+    const removed = ["bundlePath", "BUNDLE_UNAVAILABLE", "settings.ai", "onAIRequestSending", "build:bundle", "defaultBundlePath",
+      "serverExternalPackages", "instruction bundle", "dist/bundle", "manifest.json"];
+    for (const [name, text] of [["README.md", readme()], ["PROTOCOL.md", doc()]]) {
+      removed.forEach(r => expect(text, name + ": " + r).not.toContain(r));
+    }
+  });
+  test("README: the prompts option, the clients' plugins and their headers", () => {
+    const text = readme();
+    ["prompts: [surveyCorePrompts, creatorPrompts]", "from \"survey-core/ai-prompts\"", "from \"survey-creator-core/ai-prompts\"",
+      "new SurveyAIPlugin(survey, { serviceUrl: \"/api/ai\" })", "new CreatorAIPlugin(creator, { serviceUrl: \"/api/ai\" })",
+      "SurveyAIPlugin.onRequestSending", "ai.onRequestSending", "§11"].forEach(t => expect(text, t).toContain(t));
+  });
+  test("PROTOCOL.md: §8 is about the prompts, §11 about local assembly", () => {
+    const text = doc();
+    expect(text).toMatch(/^## 8\. Versions and the prompts$/m);
+    expect(text).toMatch(/^### 8\.5 The prompts$/m);
+    const local = text.split("## 11. Local assembly")[1] || "";
+    ["onPrompt", "AILocalStepClient", "callback", "not signed", "maxSteps"].forEach(t => expect(local, t).toContain(t));
+  });
+});

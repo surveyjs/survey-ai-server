@@ -1,15 +1,16 @@
 # The SurveyJS AI protocol 1.0
 
-The protocol between a SurveyJS client - a Filter Control of SurveyJS Form Library (`survey-core`) or the AI plugin of
-Survey Creator (`survey-creator-core/ai`) - and an AI server such as `survey-ai-server`. The server builds every
-prompt; a client sends only the user's text, its context, what the application allows and the conversation so far.
-The wire types are survey-core's (`src/ai/protocol/types.ts`).
+The protocol between a SurveyJS client - a Filter Control of SurveyJS Form Library (`survey-core/ai`, `SurveyAIPlugin`)
+or the AI plugin of Survey Creator (`survey-creator-core/ai`, `CreatorAIPlugin`) - and an AI server such as
+`survey-ai-server`. The server builds every prompt from the prompts of the libraries (§8.5); a client sends only the
+user's text, its context, what the application allows and the conversation so far. A client can also build the prompt
+itself (§11). The wire types are those of `survey-core/ai` (`src/plugins/ai/protocol/types.ts`).
 
 ## 1. Roles
 
 - **Client**: collects the context (the survey, a property, the fields of a filter), runs the tools the model calls
   (reads, proposals, changes), checks every proposed value and shows the result. It keeps the conversation.
-- **Server**: stateless. For one step it builds the system prompt from its instruction bundle (§8.5), sends the
+- **Server**: stateless. For one step it builds the system prompt from the prompts of the libraries (§8.5), sends the
   history to a model with the tools of the context, checks the model's calls (§9.5) and streams them back, signed (§9.2).
 - **Model provider**: any LLM with tool calling, behind the server.
 
@@ -115,12 +116,11 @@ Before the stream, JSON `{ code, message, retryAfterSec?, supported? }`:
 | 400 | `STEP_LIMIT` | the request took more steps than its context allows (§9.4) |
 | 401 | `AUTH_FAILED` | the host's `auth` refused |
 | 429 | `RATE_LIMITED` | the host's `rateLimit` refused; `retryAfterSec` |
-| 503 | `BUNDLE_UNAVAILABLE` | the instruction bundle is missing or a file fails its hash (§8.5) |
 
 In the stream, an `error` event: `LLM_INVALID_OUTPUT` (no valid tool call after the retry, §9.5), `LLM_UNAVAILABLE`
 (the provider failed), `TIMEOUT`. `INTERNAL` is a client's own code for a step that ended without an assistant turn.
 
-## 8. Versions and the instruction bundle
+## 8. Versions and the prompts
 
 ### 8.1 Protocol versions
 
@@ -130,24 +130,29 @@ descriptions change in any version. A server keeps the current and the previous 
 ### 8.2 Negotiation
 
 The server speaks the newest version it supports with the client's MAJOR and a MINOR not above the client's. With
-none, it answers `PROTOCOL_UNSUPPORTED` and the versions it supports. No client or bundle version is checked.
+none, it answers `PROTOCOL_UNSUPPORTED` and the versions it supports. No client or library version is checked.
 
 ### 8.3 Tools by version
 
-`tools/<MAJOR.MINOR>/` holds the schemas a version added or changed. A client gets each tool in its newest schema of a
-version not above the negotiated one, so it never sees a tool or a field newer than itself.
+A prompt bundle's `tools` hold, by `MAJOR.MINOR`, the schemas a version added or changed. A client gets each tool in its
+newest schema of a version not above the negotiated one, so it never sees a tool or a field newer than itself.
 
 ### 8.4 The order of the checks
 
 Parsing and the caps, `auth`, `rateLimit`, the protocol (§8.2), the context type, the signatures and the step count
 (§9.2), then the step.
 
-### 8.5 The bundle
+### 8.5 The prompts
 
-`manifest.json` and the files: `shared/`, `contexts/<type>/`, `skills/`, `tools/<version>/`. The manifest lists the
-protocol versions, the contexts (`root`, `always`, `loadable`, `variants`, `tools`, `limits`, `localeLine`), the
-limits and the SHA-256 of every file; a file that does not match makes the bundle unavailable (§7). The expression
-syntax and a filter's functions are generated from survey-core when the bundle is built.
+The prompts are data of the libraries: `surveyCorePrompts` (`survey-core/ai-prompts`: the `filter` context) and
+`creatorPrompts` (`survey-creator-core/ai-prompts`: `expression`, `property`, `element`, `survey`). A bundle has a
+`name`, the protocol versions it speaks, its `files` (`shared/`, `contexts/<type>/`, `skills/`), its `tools` by version
+(§8.3), its `contexts` (`root`, `always`, `loadable`, `variants`, `tools`, `limits`, `localeLine`) and its `limits`.
+The host passes its bundles to the server (`createAIHandler({ prompts })`); `mergeAIPrompts` checks them once, when the
+server starts: a context type belongs to one bundle, a context names only the files and tools of its own bundle, and
+the server speaks the protocol versions all its bundles share. A mistake throws. An application's own context is one
+more bundle. New prompts come with new versions of the libraries: the server updates its dependencies. The expression
+syntax and a filter's functions are rendered from survey-core's parser-tested guide.
 
 ## 9. Server rules
 
@@ -170,9 +175,11 @@ turn and are in the system prompt of the later steps.
 
 ### 9.4 Limits
 
-The manifest's `limits` and a context's own: `maxSteps`, `maxLoadsPerStep` and `caps` (the user text 2000 characters,
+A bundle's `limits` and a context's own: `maxSteps`, `maxLoadsPerStep` and `caps` (the user text 2000 characters,
 60 messages, a tool result 16384 bytes, a request 262144 bytes, calls per step, the lengths of replies and questions).
-A client keeps only a guard of 20 steps.
+The caps are the request's context's: before the body is parsed the server takes the largest request any context
+allows, then checks the request against its own context; a context type no bundle has gets the strictest caps. A client
+keeps only a guard of 20 steps.
 
 ### 9.5 Dropped calls
 
@@ -195,17 +202,31 @@ safety rules. It is logged by its length only and is not repeated in the data th
 
 The `log` hook gets codes, tool names and lengths - never user text, context or model output:
 
-- `BUNDLE_UNAVAILABLE` when the instruction bundle cannot be loaded;
 - `HISTORY_TAMPERED` when an assistant turn fails verification;
 - `LLM_UNAVAILABLE` and `TIMEOUT` with the provider's HTTP status, when there is one;
 - `DROPPED` with the tool and the reason of a dropped call (§9.5);
 - `context_instructions` with the length of the application's instructions (§9.7).
+
+`DROPPED` and `context_instructions` come from the step core of `survey-core/ai` through the same hook.
 
 The other refusals of §7 are not logged: the host's `auth` and `rateLimit` hooks see their own answers.
 
 ## 10. Changes from the prototype protocol
 
 - `client: { name, version? }` replaces `creatorVersion` and `bundleVersion`; `VERSION_MISMATCH` is gone.
-- The bundle is the server's: clients carry no prompt text and no tool schemas.
+- The prompts are the libraries' (§8.5): a client that sends its steps to a server carries no prompt text, and the
+  server has no prompts of its own.
 - Tool schemas by protocol version (`tools/<version>/`).
 - The `filter` context and the `propose_filter` tool; `parseArg`; a context's `localeLine`.
+
+## 11. Local assembly
+
+A client may build the prompt itself instead of sending its steps to a server: `SurveyAIPlugin(survey, { prompts })`
+and `CreatorAIPlugin(creator, { prompts })` with the same bundles (§8.5). The step is the same code - `prepareAIStep`
+and `runAIStep` of `survey-core/ai`, run by `AILocalStepClient` - so the same request gives the same prompt as on a
+server. Instead of a provider, the plugin raises `onPrompt { prompt, contextType, request, signal, callback }`:
+`prompt` is `{ system, messages, tools }`; the application sends it to its model however it wants and passes
+`callback({ toolCalls, usage? })` or `callback({ error })`. The calls are checked as on a server (§9.5). The events are
+those of §2.1; the assistant turns are not signed (`sig` is empty) - the history never leaves the browser - and the
+client counts the steps against the context's `maxSteps`. `PROTOCOL_UNSUPPORTED`, `CONTEXT_TYPE_UNSUPPORTED`,
+`STEP_LIMIT`, `LLM_INVALID_OUTPUT` and `LLM_UNAVAILABLE` (with the application's error text) come as `error` events.

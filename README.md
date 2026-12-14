@@ -1,9 +1,10 @@
 # survey-ai-server
 
-The AI server of SurveyJS. It builds the prompts of the AI features of SurveyJS Form Library (the AI filter of a
-Filter Control) and Survey Creator (the AI plugin, `survey-creator-core/ai`) and runs one step of the SurveyJS AI
-protocol ([PROTOCOL.md](./PROTOCOL.md)) against a model provider. A browser sends only the user's text and a context;
-the prompts stay on the server.
+The AI server of SurveyJS. It runs one step of the SurveyJS AI protocol ([PROTOCOL.md](./PROTOCOL.md)) for the AI
+features of SurveyJS Form Library (the AI filter of a Filter Control, `survey-core/ai`) and Survey Creator (the AI
+plugin, `survey-creator-core/ai`) against a model provider. The prompts come from the libraries
+(`survey-core/ai-prompts`, `survey-creator-core/ai-prompts`): a browser sends only the user's text and a context, and
+the server builds the prompt.
 
 ## Mount the handler
 
@@ -15,30 +16,36 @@ Next.js (`app/api/ai/step/route.ts`):
 ```ts
 import { createAIHandler } from "survey-ai-server";
 import { createAnthropicProvider } from "survey-ai-server/providers/anthropic";
+import { surveyCorePrompts } from "survey-core/ai-prompts";
+import { creatorPrompts } from "survey-creator-core/ai-prompts"; // not needed for Filter Controls alone
 
 export const runtime = "nodejs";
-const handler = createAIHandler({ provider: createAnthropicProvider(), signingKey: process.env.SURVEYJS_AI_SIGNING_KEY! });
+const handler = createAIHandler({
+  prompts: [surveyCorePrompts, creatorPrompts],
+  provider: createAnthropicProvider(),
+  signingKey: process.env.SURVEYJS_AI_SIGNING_KEY!,
+});
 export function POST(req: Request) { return handler(req); }
 ```
-
-In `next.config.ts`, add `serverExternalPackages: ["survey-ai-server"]`: the handler finds its instruction bundle
-next to its own code, and a bundled copy would not.
 
 The clients:
 
 ```ts
-import { settings } from "survey-core";
-// a Filter Control's AI filter, and Survey Creator's AI plugin unless its serviceUrl option says otherwise
-settings.ai.serviceUrl = "/api/ai";
+import { SurveyAIPlugin } from "survey-core/ai";
+import { CreatorAIPlugin } from "survey-creator-core/ai";
+// the Filter Controls of a form
+new SurveyAIPlugin(survey, { serviceUrl: "/api/ai" });
+// Survey Creator's AI assistant; the Filter Controls of its Preview get the same AI server
+new CreatorAIPlugin(creator, { serviceUrl: "/api/ai" });
 ```
 
 ## Options
 
 | Option | |
 |---|---|
+| `prompts` | required: the prompt bundles of the contexts to serve - `[surveyCorePrompts, creatorPrompts]`, or `surveyCorePrompts` alone for Filter Controls; checked when the handler is created (PROTOCOL.md §8.5) |
 | `provider` | the model (below) |
 | `signingKey` | required: the HMAC key that signs the assistant turns; any long random string, the same on every instance |
-| `bundlePath` | an own instruction bundle; by default the package's `dist/bundle` |
 | `auth(req, body)` | `{ ok, userId? }`; `ok: false` answers 401 |
 | `rateLimit({ userId, body })` | `{ ok: true }` or `{ ok: false, retryAfterSec }` (429) |
 | `onUsage({ userId, requestId, step, contextType, client, usage })` | tokens of each step |
@@ -53,7 +60,7 @@ treat the two apart:
 
 ```ts
 createAIHandler({
-  provider, signingKey,
+  prompts, provider, signingKey,
   // yourAuthorCheck and yourLimiter are the application's own
   auth: async (req, body) => body.contextType === "filter"
     ? { ok: true, userId: "anonymous:" + (req.headers.get("x-forwarded-for") || "") }
@@ -63,8 +70,8 @@ createAIHandler({
 });
 ```
 
-Headers: Survey Creator's plugin adds them in `ai.onRequestSending`; a Filter Control's requests go through
-`survey.onAIRequestSending`.
+Headers: a form adds them in `SurveyAIPlugin.onRequestSending`; Survey Creator in `ai.onRequestSending` of its
+`CreatorAIPlugin`, which also gets the requests of the Filter Controls in its Preview.
 
 ## Providers
 
@@ -76,17 +83,18 @@ Headers: Survey Creator's plugin adds them in `ai.onRequestSending`; a Filter Co
 
 Another provider is a function `({ system, messages, tools, signal }) => Promise<{ toolCalls, usage }>`.
 
-## The instruction bundle
+## The prompts
 
-`prompts/` holds the instructions of every context and the tool schemas by protocol version; `npm run build` makes
-`dist/bundle` with `manifest.json` and the hash of every file. The prompts are part of this MIT package. An own set
-goes through `bundlePath`.
+The prompts and tool schemas are data of `survey-core/ai-prompts` and `survey-creator-core/ai-prompts`; this package
+has none of its own. New prompts come with new versions of those packages: update them. An application's own context
+is one more bundle in `prompts` (PROTOCOL.md §8.5). A browser can build the same prompts itself and send them to a
+model of its own, with no AI server (PROTOCOL.md §11).
 
 ## Develop
 
 ```sh
 npm install --no-package-lock   # survey-core and survey-creator-core come from the sibling SurveyJS checkouts
-npm test                        # rebuilds dist/bundle first
+npm test
 npm run typecheck
 npm run build
 ```
