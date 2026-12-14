@@ -5,8 +5,6 @@ import { creatorPrompts } from "survey-creator-core/ai-prompts";
 import { createAIHandler, type AIHandlerOptions, type AIProvider } from "../src/handler.js";
 
 export const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// the bundle the tests run on: tests/global-setup.ts rebuilds it from prompts/ before every run
-export const bundleDir = path.join(pkgRoot, "dist", "bundle");
 // the prompts of every context, as a host passes them: survey-core's (filter) and Survey Creator's
 export const allPrompts = [surveyCorePrompts, creatorPrompts];
 
