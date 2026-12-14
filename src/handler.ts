@@ -62,6 +62,19 @@ function capsOf(prompts: AIPromptSet, contextType: any): { [name: string]: numbe
   }
   return res;
 }
+// §9.4: the server enforces these per context; a bundle without one (its caps are a free map) would switch that limit off
+const enforcedCaps = ["requestBytes", "messages", "userText", "toolResultBytes", "toolCallsPerStep"];
+function checkLimits(prompts: AIPromptSet): void {
+  const types = Object.keys(prompts.contexts);
+  if (types.length === 0) throw new Error("prompts: no context to serve");
+  for (const type of types) {
+    const limits = prompts.contexts[type].limits;
+    const missing = ["maxSteps"].filter(name => !isLimit((limits as any)[name]))
+      .concat(enforcedCaps.filter(name => !isLimit(limits.caps[name])));
+    if (missing.length) throw new Error(`prompts: the context "${type}" has no ${missing.join(", ")} in its limits`);
+  }
+}
+const isLimit = (v: any): boolean => typeof v === "number" && Number.isFinite(v) && v > 0;
 // before the body is parsed its context is not known: the largest request any context allows
 function largestRequest(prompts: AIPromptSet): number {
   return Math.max(...Object.keys(prompts.contexts).map(type => prompts.contexts[type].limits.caps.requestBytes));
@@ -96,6 +109,7 @@ export function createAIHandler(options: AIHandlerOptions): (req: Request) => Pr
   if (!options.prompts) throw new Error("prompts is required: [surveyCorePrompts, creatorPrompts] from survey-core/ai-prompts and survey-creator-core/ai-prompts");
   // a mistake in the bundles is the developer's: it shows when the server starts, not at the first request
   const prompts = mergeAIPrompts(options.prompts);
+  checkLimits(prompts);
   const requestBytes = largestRequest(prompts);
   const log = options.log || (() => {});
   return async (req: Request) => {

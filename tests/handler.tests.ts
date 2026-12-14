@@ -46,6 +46,24 @@ describe("the prompts (§8.5)", () => {
     expect(inputs[0].system.startsWith("You answer questions about the forms of this app.")).toBe(true);
     expect(inputs[0].tools.map((t: any) => t.name)).toEqual(["reply"]);
   });
+  test("a host's context without the limits the server enforces throws when the handler is created, so no limit is silently off", () => {
+    const { provider } = recorder([[reply()]]);
+    const replyTool = surveyCorePrompts.tools["1.0"].find(t => t.name === "reply");
+    const faq = (limits: any): any => ({ name: "my-app", protocol: ["1.0"], files: { "faq/root.md": "FAQ." },
+      tools: { "1.0": [replyTool] }, contexts: { faq: { root: "faq/root.md", always: [], tools: ["reply"] } }, limits });
+    expect(() => createAIHandler({ provider, signingKey: "k", prompts: [...allPrompts, faq({ maxSteps: 4, maxLoadsPerStep: 2, caps: {} })] }))
+      .toThrow(/faq.*requestBytes/);
+    const noToolCalls = clone(surveyCorePrompts.limits);
+    delete (noToolCalls.caps as any).toolCallsPerStep;
+    expect(() => createAIHandler({ provider, signingKey: "k", prompts: [...allPrompts, faq(noToolCalls)] })).toThrow(/faq.*toolCallsPerStep/);
+    expect(() => createAIHandler({ provider, signingKey: "k", prompts: [...allPrompts, faq({ ...surveyCorePrompts.limits, maxSteps: undefined })] }))
+      .toThrow(/faq.*maxSteps/);
+    // no context at all: nothing could be served
+    expect(() => createAIHandler({ provider, signingKey: "k", prompts: [faq(surveyCorePrompts.limits)].map(b => ({ ...b, contexts: {} })) }))
+      .toThrow(/no context/);
+    // the libraries' own bundles carry every limit
+    expect(() => createAIHandler({ provider, signingKey: "k", prompts: allPrompts })).not.toThrow();
+  });
 });
 
 describe("protocol versions (§8.2)", () => {

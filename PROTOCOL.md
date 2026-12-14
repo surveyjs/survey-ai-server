@@ -150,8 +150,9 @@ The prompts are data of the libraries: `surveyCorePrompts` (`survey-core/ai-prom
 (§8.3), its `contexts` (`root`, `always`, `loadable`, `variants`, `tools`, `limits`, `localeLine`) and its `limits`.
 The host passes its bundles to the server (`createAIHandler({ prompts })`); `mergeAIPrompts` checks them once, when the
 server starts: a context type belongs to one bundle, a context names only the files and tools of its own bundle, and
-the server speaks the protocol versions all its bundles share. A mistake throws. An application's own context is one
-more bundle. New prompts come with new versions of the libraries: the server updates its dependencies. The expression
+the server speaks the protocol versions all its bundles share; the server also asks every context for the limits it
+enforces (§9.4: `maxSteps` and the caps `requestBytes`, `messages`, `userText`, `toolResultBytes`, `toolCallsPerStep`).
+A mistake throws. An application's own context is one more bundle. New prompts come with new versions of the libraries: the server updates its dependencies. The expression
 syntax and a filter's functions are rendered from survey-core's parser-tested guide.
 
 ## 9. Server rules
