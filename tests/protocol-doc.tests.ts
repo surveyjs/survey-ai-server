@@ -31,6 +31,8 @@ describe("PROTOCOL.md §9.8 (final review)", () => {
     const section = doc().split("### 9.8")[1].split("\n## ")[0];
     const logged = new Set<string>(["TIMEOUT", "LLM_UNAVAILABLE"]);
     for (const m of source("src/handler.ts").matchAll(/log\(\{ (?:code|event): "([A-Za-z_]+)"/g)) logged.add(m[1]);
+    // logged by the step core of survey-core/ai (runAIStep), through the host's log
+    logged.add("DROPPED").add("context_instructions");
     expect(logged.size).toBeGreaterThan(4);
     logged.forEach(c => expect(section, c).toContain("`" + c + "`"));
     expect(section).not.toContain("the error codes of §7");
