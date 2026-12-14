@@ -203,6 +203,12 @@ describe("the host's hooks", () => {
     expect(r.status).toBe(200);
     expect(usages).toEqual([{ userId: undefined, requestId: "q1", step: 0, contextType: "property", client: "test", usage: { inputTokens: 1, outputTokens: 1 } }]);
   });
+  test("a provider may leave usage out: the step is served and onUsage gets zeros", async () => {
+    const usages: Array<any> = [];
+    const r = await post({ provider: async () => ({ toolCalls: [reply()] }), onUsage: u => usages.push(u.usage) }, stepBody());
+    expect([r.status, events(r.text).map(e => e.type).filter(t => t !== "status")]).toEqual([200, ["reply", "assistant", "done"]]);
+    expect(usages).toEqual([{ inputTokens: 0, outputTokens: 0 }]);
+  });
 });
 
 // the final review of stage 3: input an anonymous respondent of a published form can send

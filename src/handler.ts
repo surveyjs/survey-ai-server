@@ -12,7 +12,7 @@ import type {
 export type ProviderTool = AIProviderTool;
 export type ProviderMessage = AIProviderMessage;
 export type AIProvider = (input: { system: string, messages: ProviderMessage[], tools: ProviderTool[], signal: AbortSignal }) =>
-  Promise<{ toolCalls: Array<{ id: string, name: string, args: any }>, usage: { inputTokens: number, outputTokens: number } }>;
+  Promise<{ toolCalls: Array<{ id: string, name: string, args: any }>, usage?: { inputTokens: number, outputTokens: number } }>;
 
 export interface AIHandlerOptions {
   // the prompt bundles of the contexts this server serves (§8.5): [surveyCorePrompts, creatorPrompts], or survey-core's
