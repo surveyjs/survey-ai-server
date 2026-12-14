@@ -1,27 +1,39 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { AIStepClient, settings, SurveyModel } from "survey-core";
+import { SurveyModel } from "survey-core";
+import { AIStepClient, SurveyAIPlugin } from "survey-core/ai";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { AIProtocolEngine, CreatorAIPlugin, openAIChat } from "survey-creator-core/ai";
-import { createAIHandler } from "../src/handler.js";
+import { createAIHandler, type AIHandlerOptions } from "../src/handler.js";
 import { createMockProvider } from "../src/providers/mock.js";
+import { allPrompts } from "./helpers.js";
 
-// The real client stacks - a Filter Control of survey-core and Survey Creator's AI plugin - against the handler with
-// the mock model, in one process: the wire carries exactly what an application sends and gets.
+// The real client stacks - a form's Filter Control with SurveyAIPlugin, Survey Creator's AI plugin and the Filter
+// Control of its Preview - against the handler with the mock model, in one process: the wire carries exactly what an
+// application sends and gets.
 const serviceUrl = "http://ai.local/api/ai";
-const handler = createAIHandler({ provider: createMockProvider(), signingKey: "conformance-key" });
 let bodies: Array<any> = [];
-// jsdom's AbortSignal is not Node's: the request is rebuilt without it (cancelling is not under test here)
-const toHandler = async (url: string, init: any): Promise<Response> => {
-  bodies.push(JSON.parse(init.body));
-  return handler(new Request(url, { method: init.method, headers: init.headers, body: init.body }));
-};
+// the handler behind a fetch; jsdom's AbortSignal is not Node's: the request is rebuilt without it (cancelling is not under test here)
+function fetchTo(options: Partial<AIHandlerOptions> = {}): (url: string, init: any) => Promise<Response> {
+  const handler = createAIHandler({ prompts: allPrompts, provider: createMockProvider(), signingKey: "conformance-key", ...options });
+  return async (url: string, init: any): Promise<Response> => {
+    bodies.push(JSON.parse(init.body));
+    return handler(new Request(url, { method: init.method, headers: init.headers, body: init.body }));
+  };
+}
+const toHandler = fetchTo();
 const fields = [
   { name: "name" },
   { name: "country", fieldType: "dropdown", choices: [{ value: "de", text: "Germany" }, { value: "fr", text: "France" }] },
   { name: "age", fieldType: "text", inputType: "number" },
 ];
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// a form whose Filter Controls ask the AI server
+function formWith(json: any): SurveyModel {
+  const survey = new SurveyModel(json);
+  new SurveyAIPlugin(survey, { serviceUrl });
+  return survey;
+}
 function askFilter(survey: SurveyModel, text: string): Promise<any> {
   const q: any = survey.getQuestionByName("f1");
   return new Promise(resolve => q.createAIRequest().generate(text, resolve));
@@ -31,24 +43,24 @@ const noPromptText = () => {
   ["Safety rules", "## Filter expressions", "Expression syntax"].forEach(t => expect(wire, t).not.toContain(t));
 };
 
-beforeEach(() => { bodies = []; settings.ai.serviceUrl = serviceUrl; vi.stubGlobal("fetch", toHandler); });
-afterEach(() => { settings.ai.serviceUrl = ""; vi.unstubAllGlobals(); });
+beforeEach(() => { bodies = []; vi.stubGlobal("fetch", toHandler); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("a Filter Control (survey-core) against the handler", () => {
+describe("a Filter Control (SurveyAIPlugin) against the handler", () => {
   test("a description becomes the control's conditions in one step", async () => {
-    const res = await askFilter(new SurveyModel({ elements: [{ type: "filter", name: "f1", fields }] }), "age above 18");
+    const res = await askFilter(formWith({ elements: [{ type: "filter", name: "f1", fields }] }), "age above 18");
     expect(res).toMatchObject({ status: "answer", conditions: [{ field: "age", operator: "greater", value: 18 }] });
     expect([bodies.length, bodies[0].contextType, bodies[0].client.name]).toEqual([1, "filter", "survey-core"]);
     noPromptText();
   });
   test("a proposal that fails the control's check is fixed in the next step; the signed turn is accepted", async () => {
-    const res = await askFilter(new SurveyModel({ elements: [{ type: "filter", name: "f1", fields }] }), "from Germany demo retry");
+    const res = await askFilter(formWith({ elements: [{ type: "filter", name: "f1", fields }] }), "from Germany demo retry");
     expect(res).toMatchObject({ status: "answer", conditions: [{ field: "country", operator: "equal", value: "de" }] });
     expect(bodies.length).toBe(2);
     expect(bodies[1].messages.map((m: any) => m.role)).toEqual(["user", "assistant", "tool"]);
   });
   test("a control bound to a matrix: the list reaches the server and the answer filters its records", async () => {
-    const survey = new SurveyModel({ elements: [
+    const survey = formWith({ elements: [
       { type: "matrixdynamic", name: "m", columns: [
         { name: "country", cellType: "dropdown", choices: [{ value: "de", text: "Germany" }, { value: "fr", text: "France" }] },
         { name: "price", cellType: "text", inputType: "number" }] },
@@ -56,6 +68,11 @@ describe("a Filter Control (survey-core) against the handler", () => {
     const res = await askFilter(survey, "from Germany");
     expect(bodies[0].messages[0].context.list.type).toBe("matrixdynamic");
     expect(res).toMatchObject({ status: "answer", conditions: [{ field: "country", operator: "equal", value: "de" }] });
+  });
+  test("the respondent sees the candidate fields in the question's text", async () => {
+    const res = await askFilter(formWith({ elements: [{ type: "filter", name: "f1", fields }] }), "the good ones");
+    expect(res.status).toBe("empty");
+    ["name", "country", "age"].forEach(t => expect(res.explanation.toLowerCase(), t).toContain(t));
   });
 });
 
@@ -92,10 +109,22 @@ describe("Survey Creator's AI plugin against the handler", () => {
   });
 });
 
-describe("a Filter Control's question (final review)", () => {
-  test("the respondent sees the candidate fields in the question's text", async () => {
-    const res = await askFilter(new SurveyModel({ elements: [{ type: "filter", name: "f1", fields }] }), "the good ones");
-    expect(res.status).toBe("empty");
-    ["name", "country", "age"].forEach(t => expect(res.explanation.toLowerCase(), t).toContain(t));
+describe("a Filter Control in Survey Creator's Preview against the handler", () => {
+  test("the creator's AI plugin serves it; the header of ai.onRequestSending reaches the host's auth", async () => {
+    const seen: Array<string> = [];
+    vi.stubGlobal("fetch", fetchTo({ auth: async (req, body) => {
+      seen.push(body.contextType + " " + req.headers.get("authorization"));
+      return { ok: req.headers.get("authorization") === "Bearer author-1" };
+    } }));
+    const creator = new SurveyCreatorModel({});
+    const ai = new CreatorAIPlugin(creator, { serviceUrl });
+    ai.onRequestSending.add((_, o) => { o.headers["Authorization"] = "Bearer author-1"; });
+    creator.JSON = { elements: [{ type: "filter", name: "f1", fields }] };
+    creator.activeTab = "test";
+    const survey: SurveyModel = (creator.getPlugin("test") as any).model.survey;
+    const res = await askFilter(survey, "age above 18");
+    expect(res).toMatchObject({ status: "answer", conditions: [{ field: "age", operator: "greater", value: 18 }] });
+    expect(seen).toEqual(["filter Bearer author-1"]);
+    ai.dispose();
   });
 });
