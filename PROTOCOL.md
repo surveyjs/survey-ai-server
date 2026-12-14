@@ -231,3 +231,67 @@ server. Instead of a provider, the plugin raises `onPrompt { prompt, contextType
 those of §2.1; the assistant turns are not signed (`sig` is empty) - the history never leaves the browser - and the
 client counts the steps against the context's `maxSteps`. `PROTOCOL_UNSUPPORTED`, `CONTEXT_TYPE_UNSUPPORTED`,
 `STEP_LIMIT`, `LLM_INVALID_OUTPUT` and `LLM_UNAVAILABLE` (with the application's error text) come as `error` events.
+
+The endpoint an `onPrompt` handler sends the prompt to gets `system` and `tools` from the browser: by its nature it is
+a proxy to the application's model, and its guards are the application's - the user's authorization, a model fixed on
+the server (never taken from the request), a `max_tokens` cap, a limit on the body size, a rate limit and a log. What
+it translates is the model call of §12.
+
+## 12. The model call (adapters)
+
+The third part of a step - the prompt to the model and its answer back - is the application's: SurveyJS depends on no
+model and no model API, and the code that talks to one can be written in any language. The contract is the same for
+the `provider` of `createAIHandler` (a server) and the `onPrompt` event (§11):
+
+- In: `{ system, messages, tools }`. `system` is a string; a tool is `{ name, description, parameters }`, with
+  `parameters` a JSON Schema (the subset of §5). A message (`AIProviderMessage` of `survey-core/ai`) is one of:
+  - `{ role: "user", content }` - the user's text with the data (§9.6), or the note of a retry (§9.5);
+  - `{ role: "assistant", toolCalls: [{ id, name, args }] }` - the model's calls, of earlier steps or of this one
+    (`load_instructions`, §9.3); `args` is an object;
+  - `{ role: "tool", toolCallId, content }` - the result of a call, a string (JSON, or the text of an instruction file).
+- Out: `{ toolCalls, usage? }` - `toolCalls: [{ id, name, args }]`, `usage: { inputTokens, outputTokens }`. `onPrompt`
+  passes the same object to `callback`; a failure is `callback({ error })` there and a thrown error in a provider.
+
+```json
+{ "system": "...",
+  "tools": [{ "name": "get_outline", "description": "...", "parameters": { "type": "object", "properties": {} } }],
+  "messages": [
+    { "role": "user", "content": "<survey_data>...</survey_data>\nshow comments only if pets is Dog" },
+    { "role": "assistant", "toolCalls": [{ "id": "c1", "name": "get_outline", "args": {} }] },
+    { "role": "tool", "toolCallId": "c1", "content": "{\"ok\":true,\"data\":...}" }] }
+```
+
+What an adapter translates, and what it may leave to the step core:
+
+- Roles. `system` goes where the model API takes a system prompt; an assistant message's calls become the API's tool
+  calls, and a tool message the API's tool result, matched by `toolCallId`. Every call in the history has exactly one
+  result, in the order of the calls (`ask_user` and `reply` get a placeholder).
+- Turns. A tool message can be followed by a user message (the note of a retry, a request after `ask_user`). An API
+  that wants strictly alternating turns (Anthropic, Gemini) gets the tool results and the text merged into one turn.
+- Arguments. `args` is an object here. An API that keeps arguments as a JSON string (OpenAI) gets `JSON.stringify(args)`
+  in the history; an answer may also give them as a JSON string - the core parses it (blank: no arguments; not JSON:
+  the call is dropped as `bad_json`).
+- Ids. A model API without call ids may leave `id` out: the core gives every call one, and its result in the history
+  carries it.
+- Schemas. The tools have optional properties: do not switch on a strict schema mode (OpenAI `strict: true`), which
+  wants every property required.
+- Text. An answer with text and no tool call - a refusal too - is `toolCalls: []`, not an error: the core asks once more
+  (§9.5).
+- Failures. A thrown error or `callback({ error })` means the model or the transport failed: the client gets
+  `LLM_UNAVAILABLE` with its text, so keep secrets out of it.
+- Cancelling. Pass `signal` on (to `fetch` or the model SDK): a step over `stepTimeoutMs` and a client that goes away
+  abort through it.
+- Reasoning. The history carries the calls only: reasoning a model returns besides them (thinking blocks, reasoning
+  items) is not kept between steps.
+
+| This contract | OpenAI Chat Completions | OpenAI Responses | Anthropic Messages |
+|---|---|---|---|
+| `system` | a first message `role: "system"` | `instructions` | `system` |
+| user message | `role: "user"` | `{ role: "user", content }` | `role: "user"` |
+| assistant `toolCalls` | `tool_calls: [{ id, type: "function", function: { name, arguments } }]` | `function_call` items `{ call_id, name, arguments }` | `tool_use` blocks `{ id, name, input }` |
+| tool message | `role: "tool", tool_call_id` | `function_call_output { call_id, output }` | `tool_result { tool_use_id, content }` in a user turn |
+| a tool | `{ type: "function", function: { name, description, parameters } }` | `{ type: "function", name, description, parameters }` | `{ name, description, input_schema }` |
+
+The adapters of `survey-ai-server/providers` are worked examples of this mapping, not part of the contract. A server
+whose model call runs in another service or language uses a provider that posts this prompt there (the package's
+README, "HTTP provider").

@@ -1,5 +1,5 @@
-// The OpenAI provider: forced tool use. Another provider is a function with the same
-// signature (map the tools, force a tool call, return the calls).
+// An example adapter, not part of the contract (PROTOCOL.md §12): copy and change it. OpenAI with forced tool use.
+// Another adapter is a function with the same signature (map the tools, force a tool call, return the calls).
 import type { AIProvider, ProviderMessage, ProviderTool } from "../handler.js";
 
 type ToolCall = { id: string, name: string, args: any };

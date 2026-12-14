@@ -1,5 +1,6 @@
-// Claude provider (official SDK). Claude Opus 5.5 rejects forced tool_choice, so the request uses
-// tool_choice "auto"; the handler discards any text and retries once when no tool was called (PROTOCOL 9.5).
+// An example adapter, not part of the contract (PROTOCOL.md §12): copy and change it. Claude through the official
+// SDK. Claude Opus 5.5 rejects forced tool_choice, so the request uses tool_choice "auto"; the step core discards
+// any text and asks once more when no tool was called (PROTOCOL 9.5).
 import Anthropic from "@anthropic-ai/sdk";
 import type { AIProvider, ProviderMessage } from "../handler.js";
 

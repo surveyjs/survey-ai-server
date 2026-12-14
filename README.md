@@ -73,22 +73,57 @@ createAIHandler({
 Headers: a form adds them in `SurveyAIPlugin.onRequestSending`; Survey Creator in `ai.onRequestSending` of its
 `CreatorAIPlugin`, which also gets the requests of the Filter Controls in its Preview.
 
-## Providers
+## Model adapters: examples
+
+The contract is the `AIProvider` type alone: `({ system, messages, tools, signal }) => Promise<{ toolCalls, usage? }>`.
+PROTOCOL.md §12 describes the messages, what an adapter translates and what it may leave to the step core (missing
+call ids, arguments as a JSON string). The adapters below are examples to copy and change, not part of the contract:
 
 - `createAnthropicProvider(model = "claude-opus-5-5")` (`survey-ai-server/providers/anthropic`, needs
   `@anthropic-ai/sdk`). Credentials: `ant auth login` on your machine, or `ANTHROPIC_API_KEY` on a server.
 - `createOpenAIProvider(apiKey, model, reasoningEffort?)` (`survey-ai-server/providers/openai`).
-- `createMockProvider()` (`survey-ai-server/providers/mock`): a deterministic stand-in that understands a few phrases
-  per context; the whole protocol runs for real.
+- `createMockProvider()` (`survey-ai-server/providers/mock`): a test double, not a model - a deterministic stand-in
+  that understands a few phrases per context, so the whole protocol runs for real in demos and tests.
 
-Another provider is a function `({ system, messages, tools, signal }) => Promise<{ toolCalls, usage }>`.
+### HTTP provider: the model call in another service
+
+When the model call lives elsewhere - a .NET or PHP backend, another service - this server forwards the neutral
+prompt there and gets the calls back:
+
+```ts
+import type { AIProvider } from "survey-ai-server";
+
+// MODEL_URL: the application's own endpoint; MODEL_KEY: a server-to-server key that never reaches a browser
+const httpProvider: AIProvider = async ({ system, messages, tools, signal }) => {
+  const res = await fetch(process.env.MODEL_URL!, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.MODEL_KEY },
+    body: JSON.stringify({ system, messages, tools }),
+    signal,
+  });
+  if (!res.ok) throw new Error("The model endpoint answered " + res.status);
+  const answer = await res.json();
+  if (!answer || !Array.isArray(answer.toolCalls)) throw new Error("The model endpoint gave no toolCalls");
+  return answer;
+};
+```
+
+The endpoint checks the key, calls its model - a model and a `max_tokens` fixed there - translates the API as
+PROTOCOL.md §12 shows, and answers `{ "toolCalls": [{ "id", "name", "args" }], "usage"?: { "inputTokens", "outputTokens" } }`:
+
+```sh
+curl -s "$MODEL_URL" -H "Authorization: Bearer $MODEL_KEY" -H "Content-Type: application/json" \
+  -d '{"system":"...","messages":[{"role":"user","content":"..."}],"tools":[...]}'
+# {"toolCalls":[{"id":"c1","name":"propose_filter","args":{"value":"{age} > 18","title":"Adults"}}]}
+```
 
 ## The prompts
 
 The prompts and tool schemas are data of `survey-core/ai-prompts` and `survey-creator-core/ai-prompts`; this package
 has none of its own. New prompts come with new versions of those packages: update them. An application's own context
 is one more bundle in `prompts` (PROTOCOL.md §8.5). A browser can build the same prompts itself and send them to a
-model of its own, with no AI server (PROTOCOL.md §11).
+model of its own, with no AI server (PROTOCOL.md §11). The endpoint it sends them to is a proxy to your model: its
+authorization, the model, `max_tokens`, the body size and the rate limit are yours to set (PROTOCOL.md §11).
 
 ## Develop
 

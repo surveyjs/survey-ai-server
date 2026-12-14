@@ -1,3 +1,4 @@
+// A test double, not a model adapter (PROTOCOL.md §12), for demos and tests.
 // A deterministic stand-in for an LLM (SURVEYJS_AI_PROVIDER=mock). It reads the same prompt a real model
 // gets - the context in <survey_data>, tool results - and answers only through the offered tools, so the
 // whole protocol runs for real: signing, load_instructions, validation, retries, ask_user, refusals.

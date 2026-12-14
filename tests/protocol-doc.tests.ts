@@ -64,3 +64,35 @@ describe("README.md and PROTOCOL.md after the prompts moved to the libraries", (
     ["onPrompt", "AILocalStepClient", "callback", "not signed", "maxSteps"].forEach(t => expect(local, t).toContain(t));
   });
 });
+
+// the integrator model: the model call is the application's, in any language; its code is kept small
+describe("the model call for adapter authors (§12), the endpoint of local assembly (§11), the adapters as examples", () => {
+  const section = (text: string, n: number): string => {
+    const start = text.search(new RegExp("^## " + n + "\\. ", "m"));
+    if (start < 0) return "";
+    const next = text.slice(start + 1).search(/^## \d+\. /m);
+    return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next);
+  };
+  test("§12: the contract of provider and onPrompt, and what an adapter translates or may leave to the bridge", () => {
+    const s = section(doc(), 12);
+    expect(s, "#heading").toMatch(/^## 12\. The model call \(adapters\)$/m);
+    ["`{ system, messages, tools }`", "`{ toolCalls, usage? }`", "`provider`", "`onPrompt`", "`toolCallId`", "JSON string", "`bad_json`",
+      "strict", "`toolCalls: []`", "`signal`", "`LLM_UNAVAILABLE`", "`id`", "one turn", "OpenAI", "Anthropic"].forEach(t => expect(s, t).toContain(t));
+  });
+  test("§11: the endpoint onPrompt sends to is a proxy to the model; its guards are the application's", () => {
+    const s = section(doc(), 11).toLowerCase().replace(/\s+/g, " ");
+    ["proxy", "authorization", "max_tokens", "rate limit", "fixed on the server"].forEach(t => expect(s, t).toContain(t));
+  });
+  test("README: the contract is the AIProvider type; the adapters are examples; an HTTP provider forwards the neutral prompt", () => {
+    const r = source("README.md");
+    expect(r).toMatch(/^## Model adapters: examples$/m);
+    expect(r).not.toMatch(/^## Providers$/m);
+    ["AIProvider", "PROTOCOL.md §12", "MODEL_URL", "Authorization", "JSON.stringify({ system, messages, tools })", "signal,", "test double"]
+      .forEach(t => expect(r, t).toContain(t));
+  });
+  test("each adapter file says it is an example, the mock that it is a test double", () => {
+    expect(source("src/providers/anthropic.ts").split("\n")[0], "anthropic").toMatch(/example adapter/i);
+    expect(source("src/providers/openai.ts").split("\n")[0], "openai").toMatch(/example adapter/i);
+    expect(source("src/providers/mock.ts").split("\n")[0], "mock").toMatch(/test double/i);
+  });
+});
