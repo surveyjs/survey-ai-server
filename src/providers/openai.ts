@@ -23,7 +23,7 @@ export function createOpenAIProvider(apiKey: string, model: string, reasoningEff
         parallel_tool_calls: true,
         ...toOpenAIChatRequest(prompt),
       }, signal));
-    if ("error" in answer) throw new Error(answer.error);
+    if ("error" in answer) throw Object.assign(new Error(answer.error), { usage: answer.usage });
     return answer;
   };
 }

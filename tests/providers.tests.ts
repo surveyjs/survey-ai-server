@@ -64,6 +64,15 @@ describe("the Anthropic provider", () => {
     const r = await post({ provider }, stepBody());
     expect(events(r.text).find(e => e.type === "error")?.data.error, "#step").toEqual({ code: "LLM_UNAVAILABLE", message: "The model provider failed: The model declined the request: cyber" });
   });
+  test("a refused or cut-off step is still metered: onUsage gets the usage of the failed call", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    vi.stubGlobal("fetch", async () => jsonResponse({ id: "msg_4", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "max_tokens",
+      content: [{ type: "tool_use", id: "tu3", name: "reply", input: {} }], usage: { input_tokens: 5000, output_tokens: 16000 } }));
+    const usages: Array<any> = [];
+    const r = await post({ provider: createAnthropicProvider(), onUsage: u => usages.push(u.usage) }, stepBody());
+    expect(events(r.text).find(e => e.type === "error")?.data.error.code, "#step").toBe("LLM_UNAVAILABLE");
+    expect(usages, "#metered").toEqual([{ inputTokens: 5000, outputTokens: 16000 }]);
+  });
   test("a tool result and the next user text go in one user turn, the result first", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
     const sent: Array<any> = [];

@@ -19,7 +19,7 @@ export function createAnthropicProvider(model: string = "claude-opus-5-5"): AIPr
       ...toAnthropicRequest(prompt),
     }, { signal });
     const answer = fromAnthropicResponse(response);
-    if ("error" in answer) throw new Error(answer.error);
+    if ("error" in answer) throw Object.assign(new Error(answer.error), { usage: answer.usage });
     return answer;
   };
 }

@@ -176,6 +176,8 @@ export function createAIHandler(options: AIHandlerOptions): (req: Request) => Pr
           send("assistant", { message });
           send("done", { usage: result.usage, stepsLeft: plan.limits.maxSteps - step - 1 });
         } catch (e: any) {
+          // a refused or cut-off answer was paid for too: the provider puts its usage on the error
+          if (e?.usage) options.onUsage?.({ userId, requestId: body.requestId, step, contextType: body.contextType, client: body.client.name, usage: e.usage });
           const timedOut = abort.signal.reason instanceof Error && abort.signal.reason.message === "timeout";
           if (!abort.signal.aborted || timedOut) {
             const code = timedOut ? "TIMEOUT" : "LLM_UNAVAILABLE";
