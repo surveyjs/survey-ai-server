@@ -77,7 +77,15 @@ Headers: a form adds them in `SurveyAIPlugin.onRequestSending`; Survey Creator i
 
 The contract is the `AIProvider` type alone: `({ system, messages, tools, signal }) => Promise<{ toolCalls, usage? }>`.
 PROTOCOL.md §12 describes the messages, what an adapter translates and what it may leave to the step core (missing
-call ids, arguments as a JSON string). The adapters below are examples to copy and change, not part of the contract:
+call ids, arguments as a JSON string).
+
+The two model adapters below translate with `survey-core/ai-adapters` (`toAnthropicRequest` / `fromAnthropicResponse`,
+and the same pairs for OpenAI Chat Completions and Responses; PROTOCOL.md §12, "Ready-made adapters") and add only what
+is the server's: the model, the token limit, the key. The same functions run in a browser: in the local assembly an
+`onPrompt` handler can translate the prompt itself and post it to an endpoint that takes only the fields an adapter
+gives and adds the key - an endpoint with no translation code, in any language.
+
+The adapters below are examples to copy and change, not part of the contract:
 
 - `createAnthropicProvider(model = "claude-opus-5-5")` (`survey-ai-server/providers/anthropic`, needs
   `@anthropic-ai/sdk`). Credentials: `ant auth login` on your machine, or `ANTHROPIC_API_KEY` on a server.
