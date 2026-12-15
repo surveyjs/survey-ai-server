@@ -274,12 +274,14 @@ What an adapter translates, and what it may leave to the step core:
 - Ids. A model API without call ids may leave `id` out: the core gives every call one, and its result in the history
   carries it.
 - Schemas. The tools have optional properties: do not switch on a strict schema mode (OpenAI `strict: true`), which
-  wants every property required.
+  wants every property required. The Responses API turns it on by default, so send `strict: false` there.
 - Text. An answer with text and no tool call is `toolCalls: []`, not an error: the core asks once more (§9.5).
 - Refusals and cut-off answers. A refusal the API reports (Anthropic `stop_reason: "refusal"`, OpenAI `refusal`) and
   an answer cut off by a limit (Anthropic `max_tokens`, Chat Completions `finish_reason: "length"`, Responses
   `status: "incomplete"`) are failures: `callback({ error })` or a thrown error, not `toolCalls: []`. Asking once more
-  would meet the same classifier or the same limit, and a cut-off set of calls could apply half a change.
+  would meet the same classifier or the same limit, and a cut-off set of calls could apply half a change. Such an
+  answer was paid for: a ready-made adapter keeps its usage on the error (`{ error, usage }`), and a provider puts it
+  on its thrown error, so that `onUsage` meters the step.
 - Failures. A thrown error or `callback({ error })` means the model or the transport failed: the client gets
   `LLM_UNAVAILABLE` with its text, so keep secrets out of it.
 - Cancelling. Pass `signal` on (to `fetch` or the model SDK): a step over `stepTimeoutMs` and a client that goes away
@@ -297,15 +299,16 @@ The mapping, for an adapter in another language:
 | tool message | `role: "tool", tool_call_id` | `function_call_output { call_id, output }` | `tool_result { tool_use_id, content }` in a user turn |
 | a tool | `{ type: "function", function: { name, description, parameters } }` | `{ type: "function", name, description, parameters }` | `{ name, description, input_schema }` |
 
-**Ready-made adapters.** `survey-core/ai-adapters` translates this contract for Anthropic Messages, OpenAI Chat
-Completions and the OpenAI Responses API, in a browser and in Node: `toAnthropicRequest` / `fromAnthropicResponse`,
+**Ready-made adapters (beta).** `survey-core/ai-adapters` translates this contract for Anthropic Messages, OpenAI
+Chat Completions and the OpenAI Responses API, in a browser and in Node: `toAnthropicRequest` / `fromAnthropicResponse`,
 `toOpenAIChatRequest` / `fromOpenAIChatResponse`, `toOpenAIResponsesRequest` / `fromOpenAIResponsesResponse`. They are
 pure functions - no network, keys or SDK. A `to*Request` gives only the prompt's part of the API request: the system
 prompt, the messages, the tools and `tool_choice`. The model, the token limit, the key and every other setting are the
 application's, added on its server. A `from*Response` gives the answer for `callback` - `{ toolCalls, usage? }`, or
 `{ error }` for a refusal, a cut-off answer or the API's error body; a provider throws that error. Rule §9.1 in each
 API's terms: OpenAI gets `tool_choice: "required"`; Claude gets `tool_choice: { type: "auto" }` (newer models reject a
-forced choice) and a line at the end of the system prompt that asks for tool calls only.
+forced choice) and a line at the end of the system prompt that asks for tool calls only. The entry is beta: until it
+has run against each API with a real key, the exact shape of a request is not promised and follows the current API.
 
 ```ts
 import { toAnthropicRequest, fromAnthropicResponse } from "survey-core/ai-adapters";
@@ -313,17 +316,22 @@ import { toAnthropicRequest, fromAnthropicResponse } from "survey-core/ai-adapte
 ai.onPrompt.add((_, o) => {
   fetch("/api/llm-raw", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(toAnthropicRequest(o.prompt)), signal: o.signal })
-    .then(r => r.json())
-    .then(raw => o.callback(fromAnthropicResponse(raw)))
+    .then(r => r.json().catch(() => ({})).then(raw => {
+      const answer = fromAnthropicResponse(raw);
+      // a status the adapter cannot read (the endpoint's own 401 or 502) must not pass for a text answer
+      o.callback(!r.ok && !("error" in answer) ? { error: "The model endpoint answered " + r.status } : answer);
+    }))
     .catch(e => { if (e.name !== "AbortError") o.callback({ error: e.message }); });
 });
 ```
 
 With the adapters in the browser, the endpoint behind `onPrompt` has no translation to do, whatever its language. It
 takes only the fields a `to*Request` gives (Anthropic: `system`, `messages`, `tools`, `tool_choice`; Chat Completions:
-`messages`, `tools`, `tool_choice`; Responses: `instructions`, `input`, `tools`, `tool_choice`), adds the model, the
-token limit and the key, and passes the API's answer back as is, whatever its status. An endpoint that forwards the
-whole body lets a browser choose the model, the token limit and the API's paid server tools (§11).
+`messages`, `tools`, `tool_choice`; Responses: `instructions`, `input`, `tools`, `tool_choice`), and in `tools` it accepts
+only function tools: Anthropic, a tool without `type` (or `type: "custom"`); OpenAI, `type: "function"`. Any other
+tool is one of the API's server tools (web search, code execution), paid apart. The endpoint adds the model, the token
+limit and the key, and passes the API's answer back as is, whatever its status. An endpoint that forwards the whole
+body, or every tool, lets a browser choose the model, the token limit and the API's paid server tools (§11).
 
 The adapters of `survey-ai-server/providers` are worked examples built on these functions, not part of the contract. A
 server whose model call runs in another service or language uses a provider that posts this prompt there (the package's

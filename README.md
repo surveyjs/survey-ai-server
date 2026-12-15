@@ -81,9 +81,11 @@ call ids, arguments as a JSON string).
 
 The two model adapters below translate with `survey-core/ai-adapters` (`toAnthropicRequest` / `fromAnthropicResponse`,
 and the same pairs for OpenAI Chat Completions and Responses; PROTOCOL.md §12, "Ready-made adapters") and add only what
-is the server's: the model, the token limit, the key. The same functions run in a browser: in the local assembly an
+is the server's: the model, the token limit, the key. The entry is beta: until it has run against each API with a real
+key, the exact shape of a request is not promised. The same functions run in a browser: in the local assembly an
 `onPrompt` handler can translate the prompt itself and post it to an endpoint that takes only the fields an adapter
-gives and adds the key - an endpoint with no translation code, in any language.
+gives, accepts only function tools (no paid server tools) and adds the key - an endpoint with no translation code, in
+any language.
 
 The adapters below are examples to copy and change, not part of the contract:
 

@@ -86,6 +86,15 @@ describe("the model call for adapter authors (§12), the endpoint of local assem
       "only the fields"].forEach(t => expect(s, t).toContain(t));
     expect(s, "#no longer: a refusal is toolCalls: []").not.toContain("a refusal too");
   });
+  test("§12: the adapters are beta; a raw endpoint keeps only function tools; the snippet checks the status; Responses wants strict: false; a failure keeps its usage", () => {
+    const s = section(doc(), 12);
+    ["beta", "only function tools", "r.ok", "The model endpoint answered", "`strict: false`", "`{ error, usage }`", "`onUsage`"]
+      .forEach(t => expect(s, t).toContain(t));
+  });
+  test("README: the ready-made adapters are beta, and a raw endpoint keeps only function tools", () => {
+    const r = source("README.md");
+    ["beta", "only function tools"].forEach(t => expect(r, t).toContain(t));
+  });
   test("README: the example adapters use survey-core/ai-adapters, and a browser can translate too", () => {
     const r = source("README.md");
     ["survey-core/ai-adapters", "toAnthropicRequest", "fromAnthropicResponse", "only the fields"].forEach(t => expect(r, t).toContain(t));
