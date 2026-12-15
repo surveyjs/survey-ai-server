@@ -22,6 +22,22 @@ describe("the OpenAI provider", () => {
     expect([sent[0].body.tool_choice, sent[0].body.messages[0], sent[0].body.tools[0].function.name]).toEqual(["required", { role: "system", content: "SYS" }, "reply"]);
     expect(out).toEqual({ toolCalls: [{ id: "c1", name: "reply", args: { text: "hi" } }], usage: { inputTokens: 7, outputTokens: 3 } });
   });
+  test("a refusal fails the call instead of an empty answer", async () => {
+    vi.stubGlobal("fetch", async () => jsonResponse({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: null, refusal: "I can't help with that." } }] }));
+    await expect(createOpenAIProvider("k", "gpt-test")({ system: "SYS", messages, tools, signal: new AbortController().signal }))
+      .rejects.toThrow("The model declined the request: I can't help with that.");
+  });
+  test("the Responses API with a reasoning effort: an answer cut off by max_output_tokens fails the call", async () => {
+    const sent: Array<any> = [];
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      sent.push({ url, body: JSON.parse(init.body) });
+      return jsonResponse({ status: "incomplete", error: null, incomplete_details: { reason: "max_output_tokens" }, output: [] });
+    });
+    await expect(createOpenAIProvider("k", "gpt-test", "low")({ system: "SYS", messages, tools, signal: new AbortController().signal }))
+      .rejects.toThrow("cut off");
+    expect([sent[0].url, sent[0].body.store, sent[0].body.tool_choice, sent[0].body.tools[0].strict, sent[0].body.instructions])
+      .toEqual(["https://api.openai.com/v1/responses", false, "required", false, "SYS"]);
+  });
 });
 
 describe("the Anthropic provider", () => {
@@ -38,6 +54,36 @@ describe("the Anthropic provider", () => {
     expect([body.model, body.tool_choice, body.fallbacks, body.output_config, body.tools[0].input_schema]).toEqual(["claude-opus-5-5", { type: "auto" }, "default", { effort: "low" }, tools[0].parameters]);
     expect(sent[0].headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
     expect(out).toEqual({ toolCalls: [{ id: "tu1", name: "reply", args: { text: "hi" } }], usage: { inputTokens: 9, outputTokens: 4 } });
+  });
+  test("a refusal fails the call; the step gets LLM_UNAVAILABLE with its text", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    vi.stubGlobal("fetch", async () => jsonResponse({ id: "msg_2", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "refusal",
+      stop_details: { category: "cyber" }, content: [], usage: { input_tokens: 9, output_tokens: 0 } }));
+    const provider = createAnthropicProvider();
+    await expect(provider({ system: "SYS", messages, tools, signal: new AbortController().signal }), "#provider").rejects.toThrow("The model declined the request: cyber");
+    const r = await post({ provider }, stepBody());
+    expect(events(r.text).find(e => e.type === "error")?.data.error, "#step").toEqual({ code: "LLM_UNAVAILABLE", message: "The model provider failed: The model declined the request: cyber" });
+  });
+  test("a tool result and the next user text go in one user turn, the result first", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    const sent: Array<any> = [];
+    vi.stubGlobal("fetch", async (url: any, init: any) => {
+      sent.push(JSON.parse(init.body));
+      return jsonResponse({ id: "msg_3", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "tool_use",
+        content: [{ type: "tool_use", id: "tu2", name: "reply", input: { text: "ok" } }], usage: { input_tokens: 1, output_tokens: 1 } });
+    });
+    const history: Array<any> = [
+      { role: "user", content: "U1" },
+      { role: "assistant", toolCalls: [{ id: "c1", name: "reply", args: { text: "?" } }] },
+      { role: "tool", toolCallId: "c1", content: "STUB" },
+      { role: "user", content: "U2" },
+    ];
+    await createAnthropicProvider()({ system: "SYS", messages: history, tools, signal: new AbortController().signal });
+    expect(sent[0].messages).toEqual([
+      { role: "user", content: [{ type: "text", text: "U1" }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "c1", name: "reply", input: { text: "?" } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "STUB" }, { type: "text", text: "U2" }] },
+    ]);
   });
 });
 
