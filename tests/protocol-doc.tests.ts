@@ -116,3 +116,18 @@ describe("the model call for adapter authors (§12), the endpoint of local assem
     expect(source("src/providers/mock.ts").split("\n")[0], "mock").toMatch(/test double/i);
   });
 });
+
+// the container (README, "Run in a container"): the variables of src/server/config.ts are documented and passed on
+describe("README.md and compose.yaml: the standalone server's environment", () => {
+  const variables = (): string[] => [...new Set([...source("src/server/config.ts").matchAll(/"((?:SURVEYJS_AI|ANTHROPIC|OPENAI)_[A-Z_]+|PORT)"/g)].map(m => m[1]))];
+  test("README names every variable loadConfig reads, the _FILE secrets and how to build and call the image", () => {
+    const section = source("README.md").split("## Run in a container")[1]?.split("\n## ")[0] || "";
+    expect(variables().length).toBeGreaterThan(8);
+    variables().forEach(v => expect(section, v).toContain("`" + v + "`"));
+    ["X_FILE", "npm run pack:vendor", "docker compose up", "X-SurveyJS-AI-User", "/healthz", "SURVEY_CORE", "SIGTERM"].forEach(t => expect(section, t).toContain(t));
+  });
+  test("compose.yaml passes every variable but PORT to the service", () => {
+    const compose = source("compose.yaml");
+    variables().filter(v => v !== "PORT").forEach(v => expect(compose, v).toMatch(new RegExp("^\\s+" + v + ": ", "m")));
+  });
+});
