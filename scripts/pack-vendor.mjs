@@ -9,6 +9,12 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const args = process.argv.slice(2);
+// npm run takes --core and --creator for itself unless they follow --, and hands over only the directories
+for (let i = 0; i < args.length; i += 2) {
+  if (args[i] !== "--core" && args[i] !== "--creator") {
+    fail(`unknown argument ${args[i]}: use --core <dir> --creator <dir>, with npm: npm run pack:vendor -- --core <dir> --creator <dir>`);
+  }
+}
 const option = name => { const i = args.indexOf(name); return i >= 0 ? path.resolve(args[i + 1] || "") : undefined; };
 const devPath = name => {
   const spec = pkg.devDependencies?.[name] || "";

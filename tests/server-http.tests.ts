@@ -35,6 +35,14 @@ describe("createAIServer", () => {
     const res = await fetch(s.url + "/healthz");
     expect([res.status, await res.json(), calls]).toEqual([200, { ok: true }, 0]);
   });
+  test("the Bearer scheme is case-insensitive and may be followed by several spaces (RFC 7235)", async () => {
+    let calls = 0;
+    const s = await serve(async () => { calls++; return sse([]); });
+    for (const header of ["bearer " + token, "BEARER " + token, "Bearer   " + token]) {
+      expect((await fetch(s.url + "/step", { method: "POST", body: "{}", headers: { Authorization: header } })).status, header).toBe(200);
+    }
+    expect(calls).toBe(3);
+  });
   test("POST /step without the service token, or with another one, is AUTH_FAILED and never reaches the handler", async () => {
     let calls = 0;
     const s = await serve(async () => { calls++; return sse([]); });

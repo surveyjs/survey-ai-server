@@ -27,9 +27,11 @@ const digest = (s: string): Buffer => crypto.createHash("sha256").update(s).dige
 export function createAIServer(options: AIServerOptions): AIServer {
   const maxBodyBytes = options.maxBodyBytes ?? 1024 * 1024;
   const log = options.log || (() => {});
-  const expected = digest("Bearer " + options.serviceToken);
-  // both sides are hashed: equal lengths for timingSafeEqual, and the token's length is not timed either
-  const authorized = (header: string | undefined): boolean => crypto.timingSafeEqual(digest(header || ""), expected);
+  const expected = digest(options.serviceToken);
+  // the scheme is case-insensitive (RFC 7235); both tokens are hashed: equal lengths for timingSafeEqual, and the
+  // token's length is not timed either
+  const authorized = (header: string | undefined): boolean =>
+    crypto.timingSafeEqual(digest(/^bearer +(\S+)$/i.exec(header || "")?.[1] ?? ""), expected);
   let closing: Promise<void> | undefined;
 
   const server = http.createServer(async (req, res) => {

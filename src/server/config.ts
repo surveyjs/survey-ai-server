@@ -3,7 +3,7 @@
 import fs from "node:fs";
 
 export type ProviderConfig =
-  | { name: "anthropic", model: string, apiKey?: string }
+  | { name: "anthropic", model: string, apiKey: string }
   | { name: "openai", model: string, apiKey: string, reasoningEffort?: string }
   | { name: "mock" };
 export type PromptsName = "survey-core" | "survey-creator-core";
@@ -32,7 +32,7 @@ export function loadConfig(env: { [name: string]: string | undefined },
     const direct = value(name), file = value(name + "_FILE");
     if (direct !== undefined && file !== undefined) { errors.push(`set ${name} or ${name}_FILE, not both`); return undefined; }
     if (file === undefined) return direct;
-    try { return readFile(file).replace(/\r?\n$/, ""); } catch { errors.push(`${name}_FILE: cannot read ${file}`); return undefined; }
+    try { return readFile(file).trim(); } catch { errors.push(`${name}_FILE: cannot read ${file}`); return undefined; }
   };
   const required = (name: string, v: string | undefined): string => {
     if (v === undefined) errors.push(`${name} is required`);
@@ -54,6 +54,7 @@ export function loadConfig(env: { [name: string]: string | undefined },
   const port = whole("PORT", 8080, 0, 65535);
   const signingKey = strong("SURVEYJS_AI_SIGNING_KEY");
   const serviceToken = strong("SURVEYJS_AI_SERVICE_TOKEN");
+  if (serviceToken !== undefined && /\s/.test(serviceToken)) errors.push("SURVEYJS_AI_SERVICE_TOKEN must not hold whitespace: it travels as Bearer <token>");
   const stepTimeoutMs = whole("SURVEYJS_AI_STEP_TIMEOUT_MS", 60000, 1, 3600000);
 
   const prompts: PromptsName[] = [];
@@ -67,8 +68,8 @@ export function loadConfig(env: { [name: string]: string | undefined },
   let provider: ProviderConfig | undefined;
   const name = required("SURVEYJS_AI_PROVIDER", value("SURVEYJS_AI_PROVIDER"));
   if (name === "anthropic") {
-    const apiKey = secret("ANTHROPIC_API_KEY");
-    provider = { name, model: value("SURVEYJS_AI_MODEL") ?? "claude-opus-5-5", ...(apiKey !== undefined ? { apiKey } : {}) };
+    // required here, though the SDK has other sources: a container has no `ant auth login` profile
+    provider = { name, model: value("SURVEYJS_AI_MODEL") ?? "claude-opus-5-5", apiKey: required("ANTHROPIC_API_KEY", secret("ANTHROPIC_API_KEY")) };
   } else if (name === "openai") {
     const reasoningEffort = value("SURVEYJS_AI_OPENAI_REASONING_EFFORT");
     provider = { name, model: required("SURVEYJS_AI_MODEL", value("SURVEYJS_AI_MODEL")), apiKey: required("OPENAI_API_KEY", secret("OPENAI_API_KEY")),

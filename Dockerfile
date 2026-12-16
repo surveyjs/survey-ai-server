@@ -4,7 +4,7 @@ ARG NODE_VERSION=22
 
 FROM node:${NODE_VERSION}-alpine AS build
 WORKDIR /app
-# survey-core and survey-creator-core: an npm spec (survey-core@3.4.0) or a tarball of `npm run pack:vendor`
+# survey-core and survey-creator-core: a version or range on npm (3.4.0) or a tarball of `npm run pack:vendor`
 ARG SURVEY_CORE=file:vendor/survey-core.tgz
 ARG SURVEY_CREATOR_CORE=file:vendor/survey-creator-core.tgz
 COPY package.json tsconfig.json ./
@@ -13,7 +13,7 @@ COPY vendor ./vendor
 # The image is an application: its peer ranges would win over the specs below.
 RUN npm pkg delete peerDependencies peerDependenciesMeta \
  && npm pkg delete devDependencies.survey-core devDependencies.survey-creator-core devDependencies.jsdom devDependencies.vitest \
- && npm pkg set "dependencies.survey-core=${SURVEY_CORE}" "dependencies.survey-creator-core=${SURVEY_CREATOR_CORE}" \
+ && npm pkg set "dependencies.survey-core=${SURVEY_CORE#survey-core@}" "dependencies.survey-creator-core=${SURVEY_CREATOR_CORE#survey-creator-core@}" \
       "dependencies.@anthropic-ai/sdk=$(npm pkg get devDependencies.@anthropic-ai/sdk | tr -d '"')" \
  && npm pkg delete devDependencies.@anthropic-ai/sdk \
  && npm install --no-package-lock --no-audit --no-fund

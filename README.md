@@ -86,9 +86,9 @@ docker compose up --build -d  # compose.yaml: the service survey-ai on the compo
 ```
 
 Until the ai entries of survey-core and survey-creator-core are on npm, the image installs the tarballs that
-`npm run pack:vendor` makes of their builds: the `file:` paths of `devDependencies`, or `--core <dir> --creator <dir>`.
-Then a version replaces them: `SURVEY_CORE=survey-core@x.y.z` and `SURVEY_CREATOR_CORE=survey-creator-core@x.y.z` in
-`.env`, or `--build-arg`.
+`npm run pack:vendor` makes of their builds: the `file:` paths of `devDependencies`, or
+`npm run pack:vendor -- --core <dir> --creator <dir>`. Then a version or range on npm replaces them:
+`SURVEY_CORE=3.4.0` and `SURVEY_CREATOR_CORE=3.4.0` in `.env`, or `--build-arg`.
 
 | Variable | |
 |---|---|
@@ -96,14 +96,15 @@ Then a version replaces them: `SURVEY_CORE=survey-core@x.y.z` and `SURVEY_CREATO
 | `SURVEYJS_AI_SERVICE_TOKEN` | required, at least 32 characters: the backend sends `Authorization: Bearer <token>` |
 | `SURVEYJS_AI_PROVIDER` | required: `anthropic`, `openai` or `mock` (a test double) |
 | `SURVEYJS_AI_MODEL` | `claude-opus-5-5` for `anthropic`; required for `openai` |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | the provider's key; required for `openai` |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | the key of the provider in use: required |
 | `SURVEYJS_AI_OPENAI_REASONING_EFFORT` | `openai`: the Responses API with this effort |
 | `SURVEYJS_AI_PROMPTS` | `survey-core,survey-creator-core` by default; `survey-core` alone serves Filter Controls only |
 | `SURVEYJS_AI_STEP_TIMEOUT_MS` | 60000 |
 | `PORT` | 8080 |
 
-A secret `X` may come from a file instead: `X_FILE=/run/secrets/x` (Docker secrets). A start with a missing or invalid
-variable fails and lists every problem.
+A secret `X` may come from a file instead: `X_FILE=/run/secrets/x`. compose.yaml passes both; for Docker secrets,
+uncomment its two `secrets` blocks and point them at the files. A start with a missing or invalid variable fails and lists
+every problem; compose.yaml also requires `SURVEYJS_AI_PROVIDER`, so a forgotten one is never a silent mock.
 
 The backend: a Next.js route at `app/api/ai/step/route.ts`, so the clients keep `serviceUrl: "/api/ai"`:
 

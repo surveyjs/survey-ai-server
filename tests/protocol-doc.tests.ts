@@ -131,3 +131,25 @@ describe("README.md and compose.yaml: the standalone server's environment", () =
     variables().filter(v => v !== "PORT").forEach(v => expect(compose, v).toMatch(new RegExp("^\\s+" + v + ": ", "m")));
   });
 });
+
+// the documented paths of the image work as written (final review)
+describe("the container's documented paths", () => {
+  const section = (): string => source("README.md").split("## Run in a container")[1]?.split("\n## ")[0] || "";
+  const secrets = (): string[] => [...new Set([...source("src/server/config.ts").matchAll(/(?:strong|secret)\("([A-Z_]+)"\)/g)].map(m => m[1]))];
+  test("the npm versions of the libraries are written as versions: npm reads survey-core@x.y.z in a spec as a tag", () => {
+    for (const [name, text] of [["README.md", section()], ["example.env", source("example.env")], ["Dockerfile", source("Dockerfile")]]) {
+      expect(text, name).not.toMatch(/SURVEY_CORE=survey-core@|SURVEY_CREATOR_CORE=survey-creator-core@|\(survey-core@\d/);
+    }
+    expect(section()).toMatch(/SURVEY_CORE=\d/);
+  });
+  test("compose.yaml passes X_FILE of every secret, so Docker secrets work with it", () => {
+    expect(secrets().length).toBe(4);
+    secrets().forEach(v => expect(source("compose.yaml"), v + "_FILE").toMatch(new RegExp("^\\s+" + v + "_FILE: ", "m")));
+  });
+  test("compose.yaml requires the provider: no silent mock", () => {
+    expect(source("compose.yaml")).toMatch(/^\s+SURVEYJS_AI_PROVIDER: \$\{SURVEYJS_AI_PROVIDER:\?/m);
+  });
+  test("README passes pack:vendor's options after --", () => {
+    expect(section()).toContain("npm run pack:vendor -- --core <dir> --creator <dir>");
+  });
+});

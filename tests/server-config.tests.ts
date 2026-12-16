@@ -45,8 +45,18 @@ describe("loadConfig", () => {
   test("the prompt bundles of SURVEYJS_AI_PROMPTS, trimmed and once each", () => {
     expect(loadConfig({ ...base, SURVEYJS_AI_PROMPTS: " survey-core , survey-core" }, noFiles).prompts).toEqual(["survey-core"]);
   });
+  test("a secret file's surrounding whitespace is not part of the secret", () => {
+    expect(loadConfig({ ...base, SURVEYJS_AI_SIGNING_KEY: undefined, SURVEYJS_AI_SIGNING_KEY_FILE: "/k" }, () => "  " + key + " \n\n").signingKey).toBe(key);
+  });
+  test("a service token with whitespace inside is refused: it cannot travel after Bearer", () => {
+    expect(errorOf(() => loadConfig({ ...base, SURVEYJS_AI_SERVICE_TOKEN: "t".repeat(20) + " " + "t".repeat(20) }, noFiles))).toContain("SURVEYJS_AI_SERVICE_TOKEN");
+  });
+  test("anthropic needs a key: the container has no SDK profile", () => {
+    expect(errorOf(() => loadConfig({ ...base, SURVEYJS_AI_PROVIDER: "anthropic" }, noFiles))).toContain("ANTHROPIC_API_KEY");
+  });
   test("anthropic: the default model; the key from ANTHROPIC_API_KEY_FILE", () => {
-    expect(loadConfig({ ...base, SURVEYJS_AI_PROVIDER: "anthropic" }, noFiles).provider).toEqual({ name: "anthropic", model: "claude-opus-5-5" });
+    expect(loadConfig({ ...base, SURVEYJS_AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-a" }, noFiles).provider)
+      .toEqual({ name: "anthropic", model: "claude-opus-5-5", apiKey: "sk-a" });
     expect(loadConfig({ ...base, SURVEYJS_AI_PROVIDER: "anthropic", SURVEYJS_AI_MODEL: "claude-sonnet-5-5", ANTHROPIC_API_KEY_FILE: "/a" }, () => "sk-ant\n").provider)
       .toEqual({ name: "anthropic", model: "claude-sonnet-5-5", apiKey: "sk-ant" });
   });
