@@ -3,7 +3,7 @@
 The AI server of SurveyJS. It runs one step of the SurveyJS AI protocol ([PROTOCOL.md](./PROTOCOL.md)) for the AI
 features of SurveyJS Form Library (the AI filter of a Filter Control, `survey-core/ai`) and Survey Creator (the AI
 plugin, `survey-creator-core/ai`) against a model provider. The prompts come from the libraries
-(`survey-core/ai-prompts`, `survey-creator-core/ai-prompts`): a browser sends only the user's text and a context, and
+(`survey-core/ai/prompts`, `survey-creator-core/ai/prompts`): a browser sends only the user's text and a context, and
 the server builds the prompt.
 
 ## Mount the handler
@@ -16,8 +16,8 @@ Next.js (`app/api/ai/step/route.ts`):
 ```ts
 import { createAIHandler } from "survey-ai-server";
 import { createAnthropicProvider } from "survey-ai-server/providers/anthropic";
-import { surveyCorePrompts } from "survey-core/ai-prompts";
-import { creatorPrompts } from "survey-creator-core/ai-prompts"; // not needed for Filter Controls alone
+import { surveyCorePrompts } from "survey-core/ai/prompts";
+import { creatorPrompts } from "survey-creator-core/ai/prompts"; // not needed for Filter Controls alone
 
 export const runtime = "nodejs";
 const handler = createAIHandler({
@@ -79,7 +79,7 @@ The contract is the `AIProvider` type alone: `({ system, messages, tools, signal
 PROTOCOL.md §12 describes the messages, what an adapter translates and what it may leave to the step core (missing
 call ids, arguments as a JSON string).
 
-The two model adapters below translate with `survey-core/ai-adapters` (`toAnthropicRequest` / `fromAnthropicResponse`,
+The two model adapters below translate with `survey-core/ai/adapters` (`toAnthropicRequest` / `fromAnthropicResponse`,
 and the same pairs for OpenAI Chat Completions and Responses; PROTOCOL.md §12, "Ready-made adapters") and add only what
 is the server's: the model, the token limit, the key. The entry is beta: until it has run against each API with a real
 key, the exact shape of a request is not promised. The same functions run in a browser: in the local assembly an
@@ -129,7 +129,7 @@ curl -s "$MODEL_URL" -H "Authorization: Bearer $MODEL_KEY" -H "Content-Type: app
 
 ## The prompts
 
-The prompts and tool schemas are data of `survey-core/ai-prompts` and `survey-creator-core/ai-prompts`; this package
+The prompts and tool schemas are data of `survey-core/ai/prompts` and `survey-creator-core/ai/prompts`; this package
 has none of its own. New prompts come with new versions of those packages: update them. An application's own context
 is one more bundle in `prompts` (PROTOCOL.md §8.5). A browser can build the same prompts itself and send them to a
 model of its own, with no AI server (PROTOCOL.md §11). The endpoint it sends them to is a proxy to your model: its

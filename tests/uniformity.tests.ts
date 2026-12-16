@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AILocalStepClient, mergeAIPrompts } from "survey-core/ai";
 import type { AIPrompt, AIStreamEvent } from "survey-core/ai";
-import { creatorPrompts } from "survey-creator-core/ai-prompts";
+import { creatorPrompts } from "survey-creator-core/ai/prompts";
 import { allPrompts, events, post, stepBody } from "./helpers.js";
 
 // The prompt the AI server sends its provider and the prompt a browser's onPrompt gets (local assembly) are one

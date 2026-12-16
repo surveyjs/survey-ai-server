@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { answerFilter } from "../src/providers/mock-filter.js";
 import { events, post, recorder, stepBody } from "./helpers.js";
 
-// The filter's prompt is survey-core's (survey-core/ai-prompts, tested there): here the handler's part of a Filter
+// The filter's prompt is survey-core's (survey-core/ai/prompts, tested there): here the handler's part of a Filter
 // Control's step and the mock model's filter.
 const reply = { id: "r1", name: "reply", args: { kind: "info", text: "ok" } };
 const filterContext = (extra: any = {}): any => Object.assign({

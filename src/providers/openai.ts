@@ -1,7 +1,7 @@
 // An example adapter, not part of the contract (PROTOCOL.md §12): copy and change it. OpenAI with forced tool use; the
-// translation is survey-core/ai-adapters'. This file adds what is the server's: the key, the model, temperature or the
+// translation is survey-core/ai/adapters'. This file adds what is the server's: the key, the model, temperature or the
 // reasoning effort, store: false.
-import { fromOpenAIChatResponse, fromOpenAIResponsesResponse, toOpenAIChatRequest, toOpenAIResponsesRequest } from "survey-core/ai-adapters";
+import { fromOpenAIChatResponse, fromOpenAIResponsesResponse, toOpenAIChatRequest, toOpenAIResponsesRequest } from "survey-core/ai/adapters";
 import type { AIProvider } from "../handler.js";
 
 // Without reasoningEffort: Chat Completions. With it ("low", "medium", ... of a reasoning model such as gpt-5.4-mini):

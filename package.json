@@ -1,7 +1,7 @@
 {
   "name": "survey-ai-server",
   "version": "0.1.0",
-  "description": "The AI server of SurveyJS: runs one step of the SurveyJS AI protocol for the AI features of SurveyJS Form Library and Survey Creator against a model provider, with the prompts of survey-core/ai-prompts and survey-creator-core/ai-prompts.",
+  "description": "The AI server of SurveyJS: runs one step of the SurveyJS AI protocol for the AI features of SurveyJS Form Library and Survey Creator against a model provider, with the prompts of survey-core/ai/prompts and survey-creator-core/ai/prompts.",
   "license": "MIT",
   "homepage": "https://surveyjs.io/",
   "author": "DevSoft Baltic OU <info@devsoftbaltic.com>",

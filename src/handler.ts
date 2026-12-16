@@ -1,6 +1,6 @@
 // A stateless step handler of the SurveyJS AI protocol (PROTOCOL.md §2, §8, §9) as a Web `(Request) => Response`, so
 // any Fetch-API host (Next.js route, Hono, Deno, Bun, Express through a small adapter) can mount it. The prompts are
-// the host's (survey-core/ai-prompts, survey-creator-core/ai-prompts: §8.5) and the step is survey-core/ai's: a browser
+// the host's (survey-core/ai/prompts, survey-creator-core/ai/prompts: §8.5) and the step is survey-core/ai's: a browser
 // runs the same step when it builds the prompt itself (local assembly). The server adds HTTP, the caps, the signed turns
 // and the host's hooks; nothing is stored between steps.
 import crypto from "node:crypto";
@@ -106,7 +106,7 @@ function capsError(body: AIStepRequest, caps: any): string | undefined {
 // ---------- the handler ----------
 export function createAIHandler(options: AIHandlerOptions): (req: Request) => Promise<Response> {
   if (!options.signingKey) throw new Error("signingKey is required (SURVEYJS_AI_SIGNING_KEY)");
-  if (!options.prompts) throw new Error("prompts is required: [surveyCorePrompts, creatorPrompts] from survey-core/ai-prompts and survey-creator-core/ai-prompts");
+  if (!options.prompts) throw new Error("prompts is required: [surveyCorePrompts, creatorPrompts] from survey-core/ai/prompts and survey-creator-core/ai/prompts");
   // a mistake in the bundles is the developer's: it shows when the server starts, not at the first request
   const prompts = mergeAIPrompts(options.prompts);
   checkLimits(prompts);

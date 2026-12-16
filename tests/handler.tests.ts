@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { surveyCorePrompts } from "survey-core/ai-prompts";
-import { creatorPrompts } from "survey-creator-core/ai-prompts";
+import { surveyCorePrompts } from "survey-core/ai/prompts";
+import { creatorPrompts } from "survey-creator-core/ai/prompts";
 import { createAIHandler } from "../src/handler.js";
 import { allPrompts, events, post, recorder, stepBody } from "./helpers.js";
 
