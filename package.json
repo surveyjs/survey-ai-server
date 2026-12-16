@@ -20,7 +20,8 @@
     "build": "node scripts/clean.mjs && tsc -p tsconfig.json",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/server/main.js"
+    "start": "node dist/server/main.js",
+    "pack:vendor": "node scripts/pack-vendor.mjs"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

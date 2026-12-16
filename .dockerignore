@@ -1,0 +1,9 @@
+.git
+.superpowers
+node_modules
+dist
+tests
+*.log
+.env*
+compose.yaml
+Dockerfile
