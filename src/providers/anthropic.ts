@@ -1,8 +1,8 @@
 // An example adapter, not part of the contract (PROTOCOL.md §12): copy and change it. Claude through the official SDK;
-// the translation is survey-core/ai-adapters' (tool_choice "auto" with a tools-only line in the system prompt: Claude
+// the translation is survey-core/ai/adapters' (tool_choice "auto" with a tools-only line in the system prompt: Claude
 // Opus 5.5 rejects a forced tool_choice). This file adds what is the server's: the model, max_tokens, effort, fallbacks.
 import Anthropic from "@anthropic-ai/sdk";
-import { fromAnthropicResponse, toAnthropicRequest } from "survey-core/ai-adapters";
+import { fromAnthropicResponse, toAnthropicRequest } from "survey-core/ai/adapters";
 import type { AIProvider } from "../handler.js";
 
 export function createAnthropicProvider(model: string = "claude-opus-5-5"): AIProvider {

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { surveyCorePrompts } from "survey-core/ai-prompts";
-import { creatorPrompts } from "survey-creator-core/ai-prompts";
+import { surveyCorePrompts } from "survey-core/ai/prompts";
+import { creatorPrompts } from "survey-creator-core/ai/prompts";
 import { createAIHandler, type AIHandlerOptions, type AIProvider } from "../src/handler.js";
 
 export const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

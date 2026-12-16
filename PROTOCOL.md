@@ -144,8 +144,8 @@ Parsing and the caps, `auth`, `rateLimit`, the protocol (§8.2), the context typ
 
 ### 8.5 The prompts
 
-The prompts are data of the libraries: `surveyCorePrompts` (`survey-core/ai-prompts`: the `filter` context) and
-`creatorPrompts` (`survey-creator-core/ai-prompts`: `expression`, `property`, `element`, `survey`). A bundle has a
+The prompts are data of the libraries: `surveyCorePrompts` (`survey-core/ai/prompts`: the `filter` context) and
+`creatorPrompts` (`survey-creator-core/ai/prompts`: `expression`, `property`, `element`, `survey`). A bundle has a
 `name`, the protocol versions it speaks, its `files` (`shared/`, `contexts/<type>/`, `skills/`), its `tools` by version
 (§8.3), its `contexts` (`root`, `always`, `loadable`, `variants`, `tools`, `limits`, `localeLine`) and its `limits`.
 The host passes its bundles to the server (`createAIHandler({ prompts })`); `mergeAIPrompts` checks them once, when the
@@ -299,7 +299,7 @@ The mapping, for an adapter in another language:
 | tool message | `role: "tool", tool_call_id` | `function_call_output { call_id, output }` | `tool_result { tool_use_id, content }` in a user turn |
 | a tool | `{ type: "function", function: { name, description, parameters } }` | `{ type: "function", name, description, parameters }` | `{ name, description, input_schema }` |
 
-**Ready-made adapters (beta).** `survey-core/ai-adapters` translates this contract for Anthropic Messages, OpenAI
+**Ready-made adapters (beta).** `survey-core/ai/adapters` translates this contract for Anthropic Messages, OpenAI
 Chat Completions and the OpenAI Responses API, in a browser and in Node: `toAnthropicRequest` / `fromAnthropicResponse`,
 `toOpenAIChatRequest` / `fromOpenAIChatResponse`, `toOpenAIResponsesRequest` / `fromOpenAIResponsesResponse`. They are
 pure functions - no network, keys or SDK. A `to*Request` gives only the prompt's part of the API request: the system
@@ -311,7 +311,7 @@ forced choice) and a line at the end of the system prompt that asks for tool cal
 has run against each API with a real key, the exact shape of a request is not promised and follows the current API.
 
 ```ts
-import { toAnthropicRequest, fromAnthropicResponse } from "survey-core/ai-adapters";
+import { toAnthropicRequest, fromAnthropicResponse } from "survey-core/ai/adapters";
 
 ai.onPrompt.add((_, o) => {
   fetch("/api/llm-raw", { method: "POST", headers: { "Content-Type": "application/json" },
