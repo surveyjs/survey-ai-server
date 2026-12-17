@@ -19,13 +19,13 @@ const data = (content: string): any => {
 const lower = (s: any) => String(s ?? "").toLowerCase();
 
 export function createMockProvider(): AIProvider {
-  return async ({ messages }) => {
+  return async ({ messages, tools }) => {
     await new Promise(r => setTimeout(r, 400));
-    return { toolCalls: answer(messages), usage: { inputTokens: 0, outputTokens: 0 } };
+    return { toolCalls: answer(messages, tools), usage: { inputTokens: 0, outputTokens: 0 } };
   };
 }
 
-function answer(messages: ProviderMessage[]): Call[] {
+function answer(messages: ProviderMessage[], tools: Array<{ name: string }>): Call[] {
   const users = messages.map((m, i) => ({ m, i })).filter(x => x.m.role === "user").map(x => ({ i: x.i, d: data((x.m as any).content) }));
   const ctx = [...users].reverse().find(u => u.d && typeof u.d.context === "object")?.d.context;
   const last = messages[messages.length - 1];
@@ -33,10 +33,10 @@ function answer(messages: ProviderMessage[]): Call[] {
   // a Filter Control's filter (contextType "filter"): mock-filter.ts
   if (ctx.kind === "filter") return answerFilter(messages, ctx);
   // the toolbar's survey assistant (contextType "survey"): mock-survey.ts
-  if (ctx.kind === "survey") return answerSurvey(messages as any, ctx);
+  if (ctx.kind === "survey") return answerSurvey(messages as any, ctx, tools);
   // the strong contexts of the property kinds and of one element: mock-property.ts
   if (ctx.kind === "property") return answerProperty(messages as any, ctx);
-  if (ctx.kind === "element") return answerElement(messages as any, ctx);
+  if (ctx.kind === "element") return answerElement(messages as any, ctx, tools);
   const locale = lower(ctx.locales?.creator || "en");
   const target = ctx.target;
 

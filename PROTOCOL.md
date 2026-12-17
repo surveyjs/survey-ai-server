@@ -73,22 +73,30 @@ server answers `ask_user` and `reply` itself.
 |---|---|---|---|
 | `expression` | Survey Creator | the property being edited (`target`), variables, scopes, functions, examples | `set_property` |
 | `property` | Survey Creator | the property, its kind (`propertyKind`) and value | `propose_value` |
-| `element` | Survey Creator | one element and its properties | `add_elements`, `update_elements`, `remove_elements`, `move_element` |
-| `survey` | Survey Creator | the outline of the survey | as `element` |
+| `element` | Survey Creator | one element: its JSON within the context budget (`omitted` names the properties left out), the survey's title and counts | `add_elements`, `update_elements`, `remove_elements`, `move_element` |
+| `survey` | Survey Creator | a summary: the title, the page and question counts, the pages (`name`, `questions`; at most 30, `pagesOmitted`), the selection | as `element` |
 | `filter` | Filter Control; Survey Creator for a preset's expression | `kind: "filter"`, `currentValue`, `fields` (`name`, `title`, `valueType`, `editor`, `operators`, `choices`), `list` (a bound control's records), `locales.survey`, `truncated` | `propose_filter` |
 
 `context.instructions`: the application's instructions for this context (§9.7).
+
+The `survey` and `element` contexts do not carry the survey's JSON, which can be of any size: the model reads what a
+request needs with the read tools (§5), each result within the context budget of the client (`contextTokens` of
+`CreatorAIPlugin`).
 
 ## 5. Tools
 
 A tool schema (`tools/<version>/<name>.json`): `name`, `description`, `side` (`client` or `server`), `kind`, `modes`,
 `contextTypes`, `inputSchema` (a JSON Schema subset: `type`, `enum`, `properties`, `required`,
-`additionalProperties: false`, `items`, `maxItems`, `maxLength`, `minimum`, `maximum`), `caps`, and `parseArg` for a
-tool whose argument is an expression (§9.5).
+`additionalProperties: false`, `items`, `maxItems`, `maxLength`, `minimum`, `maximum`), `caps`, `parseArg` for a
+tool whose argument is an expression (§9.5), and `operation` for a write tool: the operation of the restrictions it
+performs (`addElement`, `removeElement`, `moveElement`, `setProperty`, `select`; §6).
 
 - Client tools run in the client. Reads (`get_outline`, `get_element`, `search_elements`, `list_questions`,
   `get_property_schema`, `get_expression_context`) return data; `select_element` moves the selection; write tools
-  propose or change (§4).
+  propose or change (§4). `get_element` returns an element's JSON within the context budget and names the properties
+  left out in `omitted`; its `properties` reads only those. `get_outline` lists the pages and elements with their
+  logic.
+- A context offers its own tools to every model call and a skill's tools once the skill is loaded (§8.5, §9.3).
 - `ask_user({ question, options, allowFreeText? })` and `reply({ kind, text })`, `kind` one of `explanation`, `info`,
   `refusal`, `failure`, end a request.
 - `load_instructions({ name })` is the server's own (§9.3).
@@ -101,7 +109,8 @@ In `propose` mode a write tool's result carries `validation: { ok, stage, findin
 
 Survey Creator sends what the application allows in `restrictions` of the user message: read-only, the allowed
 operations, elements and properties. The model reads them as data; the client enforces them: a write they do not
-allow gets `RESTRICTED`.
+allow gets `RESTRICTED`. A tool whose `operation` the newest restrictions do not allow is not offered (it saves the
+prompt; the client's check stays).
 
 ## 7. Errors
 
@@ -148,6 +157,10 @@ The prompts are data of the libraries: `surveyCorePrompts` (`survey-core/ai/prom
 `creatorPrompts` (`survey-creator-core/ai/prompts`: `expression`, `property`, `element`, `survey`). A bundle has a
 `name`, the protocol versions it speaks, its `files` (`shared/`, `contexts/<type>/`, `skills/`), its `tools` by version
 (§8.3), its `contexts` (`root`, `always`, `loadable`, `variants`, `tools`, `limits`, `localeLine`) and its `limits`.
+A `loadable` entry is a file name, or a skill `{ file, tools }`: instructions with the tools they bring (§9.3). A
+context's `tools` are offered to every model call; the `survey` and `element` contexts offer only the reads, `ask_user`,
+`reply` and `load_instructions`, and their write tools come with the skills `add`, `change`, `move-remove`, `logic`
+and `translate`.
 The host passes its bundles to the server (`createAIHandler({ prompts })`); `mergeAIPrompts` checks them once, when the
 server starts: a context type belongs to one bundle, a context names only the files and tools of its own bundle, and
 the server speaks the protocol versions all its bundles share; the server also asks every context for the limits it
@@ -172,7 +185,9 @@ not match is `HISTORY_TAMPERED`. The step count of a request comes from its sign
 
 The model loads an instruction file of its context by name; the server answers within the step (`status`
 `loading_instructions`), at most `maxLoadsPerStep` times. The loaded names travel in `loadedInstructions` of the signed
-turn and are in the system prompt of the later steps.
+turn and are in the system prompt of the later steps. A skill's tools are offered from the next model call of the same
+step on, and in every later step: the server derives them from the signed `loadedInstructions`, so the client sends
+nothing new.
 
 ### 9.4 Limits
 
@@ -185,14 +200,18 @@ keeps only a guard of 20 steps.
 ### 9.5 Dropped calls
 
 A call is dropped when its tool is not offered, its arguments are not JSON or fail the schema, its `parseArg` is not a
-SurveyJS expression, it is a second `ask_user` or `reply`, or the step has too many calls. When every call of an answer
-is dropped, the server asks the model once more and says what was wrong; then it answers `LLM_INVALID_OUTPUT`.
+SurveyJS expression, it is a second `ask_user` or `reply`, or the step has too many calls. A tool of the context that is
+not offered is `not_loaded` (its skill is not loaded yet: the retry names the skill) or `not_allowed` (the restrictions,
+§6). When every call of an answer is dropped, the server asks the model once more and says what was wrong; then it
+answers `LLM_INVALID_OUTPUT`.
 
 ### 9.6 Data in the prompt
 
 The system prompt holds only the bundle's texts, the locale line and the application's instructions. Everything from
 the client - the text, the context, the restrictions, tool results - goes into user and tool messages inside
-`<survey_data>` … `</survey_data>`; a delimiter inside the data is escaped. Only the newest context is sent in full.
+`<survey_data>` … `</survey_data>`; a delimiter inside the data is escaped. Only the newest context is sent in full,
+and only the tool results of the newest request: the results of earlier requests are replaced by a stub (a failure keeps
+its error).
 
 ### 9.7 The application's instructions
 
