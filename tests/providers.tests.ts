@@ -55,6 +55,17 @@ describe("the Anthropic provider", () => {
     expect(sent[0].headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
     expect(out).toEqual({ toolCalls: [{ id: "tu1", name: "reply", args: { text: "hi" } }], usage: { inputTokens: 9, outputTokens: 4 } });
   });
+  test("a key passed in wins over ANTHROPIC_API_KEY (the container reads it from ANTHROPIC_API_KEY_FILE)", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "env-key");
+    const sent: Array<any> = [];
+    vi.stubGlobal("fetch", async (url: any, init: any) => {
+      sent.push({ body: JSON.parse(init.body), headers: new Headers(init.headers) });
+      return jsonResponse({ id: "msg_k", type: "message", role: "assistant", model: "claude-sonnet-5-5", stop_reason: "tool_use",
+        content: [{ type: "tool_use", id: "tu1", name: "reply", input: { text: "hi" } }], usage: { input_tokens: 1, output_tokens: 1 } });
+    });
+    await createAnthropicProvider("claude-sonnet-5-5", "file-key")({ system: "SYS", messages, tools, signal: new AbortController().signal });
+    expect([sent[0].body.model, sent[0].headers.get("authorization")]).toEqual(["claude-sonnet-5-5", "Bearer file-key"]);
+  });
   test("a refusal fails the call; the step gets LLM_UNAVAILABLE with its text", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
     vi.stubGlobal("fetch", async () => jsonResponse({ id: "msg_2", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "refusal",

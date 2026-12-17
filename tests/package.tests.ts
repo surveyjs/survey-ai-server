@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -19,5 +20,15 @@ describe("the package", () => {
   });
   test("no prompt files, bundle script or schema checker of its own", () => {
     ["prompts", "scripts/build-bundle.mjs", "src/schema.ts", "tests/global-setup.ts"].forEach(rel => expect(fs.existsSync(path.join(pkgRoot, rel)), rel).toBe(false));
+  });
+});
+
+// npm run pack:vendor --core <dir> hands the script only "<dir>": npm takes the flag for itself
+describe("scripts/pack-vendor.mjs", () => {
+  test("refuses an argument it does not know instead of packing the default builds", () => {
+    const r = spawnSync(process.execPath, [path.join(pkgRoot, "scripts/pack-vendor.mjs"), "../a", "../b"], { encoding: "utf8" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("unknown argument ../a");
+    expect(r.stderr).toContain("npm run pack:vendor -- --core");
   });
 });

@@ -5,9 +5,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { fromAnthropicResponse, toAnthropicRequest } from "survey-core/ai/adapters";
 import type { AIProvider } from "../handler.js";
 
-export function createAnthropicProvider(model: string = "claude-opus-5-5"): AIProvider {
-  // credentials from ANTHROPIC_API_KEY (or an `ant auth login` profile)
-  const client = new Anthropic();
+export function createAnthropicProvider(model: string = "claude-opus-5-5", apiKey?: string): AIProvider {
+  // credentials: the key passed in, else ANTHROPIC_API_KEY (or an `ant auth login` profile)
+  const client = new Anthropic(apiKey ? { apiKey } : undefined);
   return async ({ signal, ...prompt }) => {
     const response = await client.beta.messages.create({
       model,

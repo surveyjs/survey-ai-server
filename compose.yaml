@@ -1,0 +1,51 @@
+# The SurveyJS AI server next to an application (README, "Run in a container"). It is reachable on the compose network
+# only: the application's backend authorizes the user, limits the rate and forwards each step to
+# http://survey-ai:8080/step with the service token. Copy example.env to .env and fill it in.
+services:
+  survey-ai:
+    build:
+      context: .
+      args:
+        SURVEY_CORE: ${SURVEY_CORE:-file:vendor/survey-core.tgz}
+        SURVEY_CREATOR_CORE: ${SURVEY_CREATOR_CORE:-file:vendor/survey-creator-core.tgz}
+    environment:
+      # each secret X, or X_FILE: a file of it, such as a Docker secret below. A missing one stops the start with a list.
+      SURVEYJS_AI_SIGNING_KEY: ${SURVEYJS_AI_SIGNING_KEY:-}
+      SURVEYJS_AI_SIGNING_KEY_FILE: ${SURVEYJS_AI_SIGNING_KEY_FILE:-}
+      SURVEYJS_AI_SERVICE_TOKEN: ${SURVEYJS_AI_SERVICE_TOKEN:-}
+      SURVEYJS_AI_SERVICE_TOKEN_FILE: ${SURVEYJS_AI_SERVICE_TOKEN_FILE:-}
+      SURVEYJS_AI_PROVIDER: ${SURVEYJS_AI_PROVIDER:?set it in .env - anthropic, openai or mock}
+      SURVEYJS_AI_MODEL: ${SURVEYJS_AI_MODEL:-}
+      SURVEYJS_AI_PROMPTS: ${SURVEYJS_AI_PROMPTS:-survey-core,survey-creator-core}
+      SURVEYJS_AI_STEP_TIMEOUT_MS: ${SURVEYJS_AI_STEP_TIMEOUT_MS:-60000}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_KEY_FILE: ${OPENAI_API_KEY_FILE:-}
+      SURVEYJS_AI_OPENAI_REASONING_EFFORT: ${SURVEYJS_AI_OPENAI_REASONING_EFFORT:-}
+    # Docker secrets: the files below are mounted at /run/secrets/<name>; in .env, X_FILE=/run/secrets/<name>
+    # secrets:
+    #   - surveyjs_ai_signing_key
+    #   - surveyjs_ai_service_token
+    # no ports: the backend reaches it on the compose network; the network is not internal, the model's API is outside
+    expose:
+      - "8080"
+    # longer than SURVEYJS_AI_STEP_TIMEOUT_MS, so a stop lets the running steps finish
+    stop_grace_period: 75s
+    restart: unless-stopped
+
+  # the application: its backend forwards the steps of SurveyAIPlugin and CreatorAIPlugin (serviceUrl "/api/ai")
+  # app:
+  #   image: your-app
+  #   environment:
+  #     SURVEYJS_AI_URL: http://survey-ai:8080/step
+  #     SURVEYJS_AI_SERVICE_TOKEN: ${SURVEYJS_AI_SERVICE_TOKEN}
+  #   depends_on:
+  #     survey-ai:
+  #       condition: service_healthy
+
+# secrets:
+#   surveyjs_ai_signing_key:
+#     file: ./secrets/signing_key
+#   surveyjs_ai_service_token:
+#     file: ./secrets/service_token
