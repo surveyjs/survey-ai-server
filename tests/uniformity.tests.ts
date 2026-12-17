@@ -64,8 +64,8 @@ describe("the server's prompt is the local assembly's", () => {
     expectSame(res);
     expect(res.server[0].system).toContain(creatorPrompts.files["contexts/property/itemvalues.md"]);
   });
-  test("survey in two steps: the second carries the signed turn, its loaded instructions and a tool result", async () => {
-    const user = { role: "user", text: "add a rating question", context: { kind: "survey", outline: { pages: [{ name: "page1", elements: [] }] } } };
+  test("survey in two steps: the second carries the signed turn, its loaded skill (instructions and tools) and a tool result", async () => {
+    const user = { role: "user", text: "add a rating question", context: { kind: "survey", survey: { pageCount: 1, questionCount: 0, pages: [{ name: "page1", questions: 0 }] } } };
     const first = await bothWays(stepBody({ contextType: "survey", mode: "apply", messages: [user] }), [
       [{ id: "l1", name: "load_instructions", args: { name: "logic" } }],
       [{ id: "o1", name: "get_outline", args: { budget: 1000 } }],
@@ -77,7 +77,10 @@ describe("the server's prompt is the local assembly's", () => {
     const second = await bothWays(stepBody({ contextType: "survey", mode: "apply", step: 1, messages: [user, assistant, tool] }),
       [[{ id: "r1", name: "reply", args: { kind: "info", text: "Added." } }]]);
     expectSame(second);
-    expect(second.server[0].system).toContain(creatorPrompts.files["contexts/survey/logic.md"]);
+    expect(second.server[0].system).toContain(creatorPrompts.files["contexts/survey/skills/logic.md"]);
+    // the logic skill brings update_elements: offered from the call after the load on, and in the next step
+    const offers = (prompt: any) => prompt.tools.map((t: any) => t.name).includes("update_elements");
+    expect([offers(first.server[0]), offers(first.server[1]), offers(second.server[0])]).toEqual([false, true, true]);
   });
   test("the steps change none of the host's bundles", async () => {
     const before = JSON.stringify(allPrompts);

@@ -1,6 +1,8 @@
 // The demo model for the survey assistant (contextType "survey"). Like mock.ts it reads only what a real model
-// gets - the survey JSON in the context and tool results - and answers through the offered tools, so the client
-// really adds, changes, validates, translates and undoes. It understands a fixed phrase set (see README).
+// gets - the context's summary of the survey and tool results - and answers through the offered tools, so the client
+// really adds, changes, validates, translates and undoes. Like a real model it reads the survey first (get_element of
+// the survey and of its pages), loads the skill that brings a write tool it is not offered yet, then writes.
+// It understands a fixed phrase set (see README).
 // "demo retry" in a request makes the first attempt misspell a name, to show the validation round trip.
 
 type Call = { id: string, name: string, args: any };
@@ -335,50 +337,120 @@ function data(content: string): any {
   try { return m ? JSON.parse(m[1]) : undefined; } catch { return undefined; }
 }
 
-export function answerSurvey(messages: Array<{ role: string, content?: string, toolCalls?: any[] }>, ctx: any): Call[] {
-  const users = messages.map((m, i) => ({ m, i })).filter(x => x.m.role === "user").map(x => ({ i: x.i, d: data(x.m.content || "") }));
-  const lastUser = [...users].reverse().find(u => u.d && typeof u.d.text === "string")?.d || {};
-  let text = String(lastUser.text || "");
-  if (lastUser.answerTo) {
-    const asked = users.filter(u => u.d && !u.d.answerTo).pop();
-    text = String(asked?.d?.text || text);
+type Message = { role: string, content?: string, toolCalls?: any[], toolCallId?: string };
+type Turn = { calls: Array<{ name: string, args: any, result: any }>, messages: Message[] };
+const writeTools = ["add_elements", "update_elements", "move_element", "remove_elements", "set_property"];
+const refused = () => [call("reply", { kind: "refusal", text: "This change is not allowed here." })];
+
+// The author's request: the text of the last message of the author (the question asked about, for an answer to
+// ask_user) and where it starts in the history.
+export function requestOf(messages: Message[]): { text: string, start: number } {
+  const users = messages.map((m, i) => ({ i, d: m.role === "user" ? data(m.content || "") : undefined })).filter(u => u.d && typeof u.d.text === "string");
+  const last = users[users.length - 1];
+  if (!last) return { text: "", start: messages.length };
+  const asked = last.d.answerTo ? users.filter(u => !u.d.answerTo).pop() : undefined;
+  return { text: String(asked?.d?.text || last.d.text || ""), start: last.i };
+}
+// What happened since the author's request: the calls with their results (an instruction file for a load), and the
+// messages, a retry of the step core among them.
+export function turnOf(messages: Message[], start: number): Turn {
+  const asked: Record<string, any> = {};
+  const res: Turn = { calls: [], messages: messages.slice(start + 1) };
+  res.messages.forEach(m => {
+    if (m.role === "assistant") (m.toolCalls || []).forEach(c => { asked[c.id] = c; });
+    const c = m.role === "tool" ? asked[m.toolCallId || ""] : undefined;
+    if (c) res.calls.push({ name: c.name, args: c.args || {}, result: c.name === "load_instructions" ? m.content : data(m.content || "") });
+  });
+  return res;
+}
+// The skill that brings a write tool (the survey and element contexts of survey-creator-core).
+function skillOf(c: Call): string | undefined {
+  if (c.name === "update_elements") {
+    if (c.args?.locale) return "translate";
+    const logic = /If$|^triggers$|^calculatedValues$|expression|completedHtmlOnCondition/i;
+    return (c.args?.changes || []).some((ch: any) => Object.keys(ch.properties || {}).some(k => logic.test(k))) ? "logic" : "change";
   }
+  return ({ add_elements: "add", move_element: "move-remove", remove_elements: "move-remove" } as Record<string, string>)[c.name];
+}
+// The planned calls when their tools are offered. Otherwise the skills that bring them, loaded first (the step core
+// answers the load and calls the model again, now with those tools). A tool still not offered once its skill is
+// loaded is not allowed by the request's restrictions. select_element only follows a write: left out when not offered.
+export function withSkills(calls: Call[], tools: Array<{ name: string }>, turn: Turn): Call[] {
+  const offered = (tools || []).map(x => x.name);
+  const missing = calls.filter(c => offered.indexOf(c.name) < 0 && c.name !== "select_element");
+  if (missing.length === 0) return calls.filter(c => offered.indexOf(c.name) > -1);
+  const loaded = turn.calls.filter(x => x.name === "load_instructions").map(x => x.args.name);
+  const skills = missing.map(skillOf).filter((s, i, all): s is string => !!s && all.indexOf(s) === i && loaded.indexOf(s) < 0);
+  if (skills.length > 0 && offered.indexOf("load_instructions") > -1) return skills.map(name => call("load_instructions", { name }));
+  return refused();
+}
+// The step core retried after it discarded calls of tools the request's restrictions do not allow.
+export function notAllowed(turn: Turn): boolean {
+  return turn.messages.some(m => m.role === "user" && /not_allowed/.test(m.content || ""));
+}
+
+// The survey as this request read it: the survey's own properties and its pages (get_element), in the order read.
+function surveyRead(turn: Turn): any | undefined {
+  const reads = turn.calls.filter(x => x.name === "get_element" && x.result?.ok);
+  const own = reads.find(x => x.args.address?.kind === "survey");
+  const pages = reads.filter(x => x.args.address?.kind === "page").map(x => ({ name: x.result.data.name, ...x.result.data.json }));
+  return own || pages.length ? { ...(own?.result.data.json || {}), pages } : undefined;
+}
+// The reads: the survey's own properties (title, triggers, calculated values) and every page the summary names, as
+// many as one step's calls allow.
+function readSurvey(ctx: any): Call[] {
+  const pages = (ctx.survey?.pages || []).slice(0, 11);
+  return [call("get_element", { address: { kind: "survey" } }),
+    ...pages.map((p: any) => call("get_element", { address: { kind: "page", name: p.name } }))];
+}
+
+// survey: the survey to work on - read by this request, or given (the element assistant's element as a survey)
+export function answerSurvey(messages: Message[], ctx: any, tools: Array<{ name: string }>, given?: any): Call[] {
+  const request = requestOf(messages);
+  const turn = turnOf(messages, request.start);
+  const text = request.text;
   const t = lower(text);
-  const last = messages[messages.length - 1];
   const demoRetry = t.includes("demo retry");
   const clean = text.replace(/\s*\(?demo retry\)?\s*/i, " ").trim();
+  const last = messages[messages.length - 1];
+  const prev = [...turn.messages].reverse().find(m => m.role === "assistant");
 
-  if (last.role === "tool") {
-    if ((last.content || "").startsWith("#")) {
-      // an instruction file came back: the explanation
-      const qs = questions(ctx.survey?.json || {});
-      const why = /why is (\w+) (?:hidden|not shown|invisible)/.exec(lower(clean));
-      return [call("reply", { kind: "explanation", text: explainLogic(ctx.survey?.json || {}, qs, why ? findQuestion(qs, why[1]) : undefined) })];
-    }
+  if (notAllowed(turn)) return refused();
+  if (turn.calls.length === 0 && /letter|essay|poem|joke|recipe|weather|story|write code|javascript|python/.test(t)) {
+    return [call("reply", { kind: "refusal", text: 'I can only help with this survey: questions, logic, texts and translations. For example: "add an e-mail question to the first page".' })];
+  }
+  const survey = given || surveyRead(turn);
+  if (!survey) return readSurvey(ctx);
+  const surveyCtx = { ...ctx, survey: { json: survey } };
+
+  // the writes came back
+  if (last.role === "tool" && (prev?.toolCalls || []).some((c: Call) => writeTools.indexOf(c.name) > -1)) {
     const results: any[] = [];
     for (let i = messages.length - 1; i >= 0 && messages[i].role === "tool"; i--) results.push(data(messages[i].content || ""));
     const failed = results.filter(r => r && r.ok === false && r.error !== "CANCELLED");
-    if (failed.some(r => r.error === "RESTRICTED")) return [call("reply", { kind: "refusal", text: "This change is not allowed here." })];
+    if (failed.some(r => r.error === "RESTRICTED")) return refused();
     if (failed.length > 0) {
-      const again = plan(clean, ctx, false);
+      const again = plan(clean, surveyCtx, false);
       if (again && "calls" in again && !demoRetry) return [call("reply", { kind: "failure", text: "The change failed: " + failed.map(f => f.message + " " + JSON.stringify(f.details?.problems || f.details?.failed || "")).join(" ").slice(0, 900) })];
-      if (again && "calls" in again) return [...again.calls, call("reply", { kind: "info", text: again.summary + " (Fixed after the validation reported a misspelled name.)" })];
+      if (again && "calls" in again) return withSkills([...again.calls, call("reply", { kind: "info", text: again.summary + " (Fixed after the validation reported a misspelled name.)" })], tools, turn);
       return [call("reply", { kind: "failure", text: "The change failed: " + failed.map(f => f.message).join(" ") })];
     }
     return [call("reply", { kind: "info", text: "Done." })];
   }
 
-  if (/letter|essay|poem|joke|recipe|weather|story|write code|javascript|python/.test(t)) {
-    return [call("reply", { kind: "refusal", text: 'I can only help with this survey: questions, logic, texts and translations. For example: "add an e-mail question to the first page".' })];
-  }
   if (/explain|what does|how does|why is \w+ (hidden|not shown|invisible)|describe the logic/.test(t)) {
-    return [call("load_instructions", { name: "logic" })];
+    // the logic skill tells how to explain; it brings get_expression_context
+    const logicLoaded = turn.calls.some(x => x.name === "load_instructions" && x.args.name === "logic") || (tools || []).some(x => x.name === "get_expression_context");
+    if (!logicLoaded && (tools || []).some(x => x.name === "load_instructions")) return [call("load_instructions", { name: "logic" })];
+    const qs = questions(survey);
+    const why = /why is (\w+) (?:hidden|not shown|invisible)/.exec(lower(clean));
+    return [call("reply", { kind: "explanation", text: explainLogic(survey, qs, why ? findQuestion(qs, why[1]) : undefined) })];
   }
-  const p = plan(clean, ctx, demoRetry);
+  const p = plan(clean, surveyCtx, demoRetry);
   if (!p) return [call("reply", { kind: "failure", text: "The demo model did not understand this request. " + hints })];
   if ("reply" in p) return [p.reply];
-  return [...p.calls, call("reply", { kind: "info", text: p.summary })];
+  return withSkills([...p.calls, call("reply", { kind: "info", text: p.summary })], tools, turn);
 }
 
 // shared with mock-property.ts
-export { languages, questions, findQuestion };
+export { languages, questions, findQuestion, data };

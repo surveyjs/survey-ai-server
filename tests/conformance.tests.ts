@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SurveyModel } from "survey-core";
 import { AIStepClient, SurveyAIPlugin } from "survey-core/ai";
 import { SurveyCreatorModel } from "survey-creator-core";
-import { AIProtocolEngine, CreatorAIPlugin, openAIChat } from "survey-creator-core/ai";
+import { AIChatModel, AIProtocolEngine, CreatorAIPlugin, openAIChat } from "survey-creator-core/ai";
 import { createAIHandler, type AIHandlerOptions } from "../src/handler.js";
 import { createMockProvider } from "../src/providers/mock.js";
 import { allPrompts } from "./helpers.js";
@@ -106,6 +106,23 @@ describe("Survey Creator's AI plugin against the handler", () => {
     expect(bodies[0].contextType).toBe("filter");
     expect(model.state).toBe("proposal");
     expect(model.messages[model.messages.length - 1].proposal.value).toBe("{age} > 18");
+  });
+  test("the survey assistant: the context is a summary; the mock reads the page, loads the skill that brings add_elements, then adds", async () => {
+    const creator = creatorWith({ pages: [{ name: "about", elements: [{ type: "text", name: "age", inputType: "number" }, { type: "comment", name: "comments" }] }] });
+    // the tools of each model call
+    const offered: Array<Array<string>> = [];
+    const mock = createMockProvider();
+    const recording = fetchTo({ provider: async (input) => { offered.push(input.tools.map(t => t.name)); return mock(input); } });
+    const model: any = new AIChatModel(creator, undefined, new AIProtocolEngine(creator, new AIStepClient(serviceUrl, recording)), "survey");
+    model.send("add an e-mail question after age");
+    for (let i = 0; i < 400 && model.isBusy; i++) await wait(25);
+    expect(creator.survey.getPageByName("about").elements.map((e: any) => e.name)).toEqual(["age", "email", "comments"]);
+    expect([bodies.length, bodies[0].contextType, bodies[0].messages[0].context.survey.json]).toEqual([2, "survey", undefined]);
+    expect(bodies[0].messages[0].context.survey.pages).toEqual([{ name: "about", questions: 2 }]);
+    // step 1 reads; step 2 gets the pages, loads "add" on the server and is offered add_elements in its next call
+    const reads = bodies[1].messages.filter((m: any) => m.role === "tool").map((m: any) => m.result.data.name);
+    expect(reads).toEqual([undefined, "about"]);
+    expect([offered.length, offered[0].includes("add_elements"), offered[1].includes("add_elements"), offered[2].includes("add_elements")]).toEqual([3, false, false, true]);
   });
 });
 

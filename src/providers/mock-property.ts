@@ -3,7 +3,7 @@
 // Like mock.ts it reads only the context a real model gets and answers through the offered tools, so the client
 // really checks every proposal (tests for validators and masks), shows the rows card, and scopes element writes.
 // "demo retry" in a request makes the first proposal fail its check, to show the round trip.
-import { answerSurvey, languages } from "./mock-survey.js";
+import { answerSurvey, languages, notAllowed, requestOf, turnOf, withSkills } from "./mock-survey.js";
 
 type Call = { id: string, name: string, args: any };
 let nextId = 1;
@@ -282,15 +282,18 @@ function explainValue(kind: string, ctx: any): string {
 }
 
 // ---------- element ----------
-export function answerElement(messages: any[], ctx: any): Call[] {
+export function answerElement(messages: any[], ctx: any, tools: Array<{ name: string }>): Call[] {
   const { t } = lastRequest(messages);
+  const turn = turnOf(messages, requestOf(messages).start);
   const el = ctx.element;
   const json = el.json || {};
   const last = messages[messages.length - 1];
+  const prev = [...turn.messages].reverse().find(m => m.role === "assistant");
   const addr = el.address;
   const nested = (j: any): any[] => [...(j.elements || []), ...(j.templateElements || [])].flatMap((e: any) => [e, ...nested(e)]);
   const nestedQuestions = nested(json).filter((e: any) => !["panel"].includes(lower(e.type)));
-  if (last.role === "tool") {
+  if (notAllowed(turn)) return [call("reply", { kind: "refusal", text: "This change is not allowed here." })];
+  if (last.role === "tool" && (prev?.toolCalls || []).some((c: Call) => ["add_elements", "update_elements", "move_element", "remove_elements"].includes(c.name))) {
     const results = lastToolResults(messages);
     const restricted = results.filter(r => r?.ok === false && r.error === "RESTRICTED");
     const failed = results.filter(r => r?.ok === false && r.error !== "RESTRICTED" && r.error !== "CANCELLED");
@@ -309,12 +312,21 @@ export function answerElement(messages: any[], ctx: any): Call[] {
   const calls: Call[] = [];
   const summary: string[] = [];
   const props: any = {};
-  // "make email and age required": names outside the element are tried too - the client refuses them
-  const named = Array.from(t.matchAll(/\b([a-z][a-z0-9_]*)\b/g)).map(m => m[1]).filter(w => ctx.variables?.some((v: any) => lower(v.name) === w) && w !== lower(el.name));
+  // "make kidName and age required": the names the request gives - nested ones are changed, others are outside the
+  // element (the survey assistant's work)
+  const said = /make (.+?) (?:required|mandatory)/.exec(t);
+  const own = nestedQuestions.map(q => q.name);
+  const words = said ? said[1].split(/[^a-z0-9_]+/).filter(w => w && !/^(it|this|that|the|a|an|and|also|question|questions|field|every|all|too)$/.test(w) && w !== lower(el.name)) : [];
+  const named = words.map(w => own.find(n => lower(n) === w)).filter((n): n is string => !!n);
+  const outside = words.filter(w => !own.some(n => lower(n) === w));
+  if (outside.length) summary.push(`${outside.join(", ")} ${outside.length > 1 ? "are" : "is"} outside ${el.name}: the survey assistant (the toolbar's AI button) can change ${outside.length > 1 ? "them" : "it"}.`);
+  const nestedAddress = (name: string) => (json.templateElements || []).some((e: any) => e.name === name) ? { kind: "templateElement", container: el.name, name } : { kind: "element", name };
   if (/required/.test(t)) {
     if (named.length) {
-      calls.push(call("update_elements", { changes: named.map(n => ({ address: { kind: "element", name: (ctx.variables.find((v: any) => lower(v.name) === n)).name }, properties: { isRequired: true } })) }));
+      calls.push(call("update_elements", { changes: named.map(n => ({ address: nestedAddress(n), properties: { isRequired: true } })) }));
       summary.push("Made " + named.join(", ") + " required.");
+    } else if (outside.length) {
+      // only other elements were named
     } else if (/every question|all questions/.test(t) && nestedQuestions.length) {
       calls.push(call("update_elements", { changes: nestedQuestions.map(q => ({ address: { kind: "element", name: q.name }, properties: { isRequired: true } })) }));
       summary.push(`Made every question in ${el.name} required.`);
@@ -335,10 +347,9 @@ export function answerElement(messages: any[], ctx: any): Call[] {
     calls.push(call("add_elements", { parent: addr, elements: [kinds[add[1]]] }));
     summary.push(`Added a ${add[1]} question to ${el.name}.`);
   }
-  if (calls.length) return [...calls, call("reply", { kind: "info", text: summary.join(" ") })];
+  if (calls.length) return withSkills([...calls, call("reply", { kind: "info", text: summary.join(" ") })], tools, turn);
+  if (outside.length) return info(summary.join(" "));
   // translations and the rest: the survey model on a survey that holds only this element
   const pageJson = el.address.kind === "page" ? json : { name: "page", elements: [json] };
-  return answerSurvey(messages.map(m => m.role === "user" && data(m.content)?.context ? { ...m, content: "<survey_data>\n" + JSON.stringify({ ...data(m.content), context: { kind: "survey", survey: { json: { pages: [pageJson] } }, selection: { name: el.name } } }) + "\n</survey_data>" } : m), {
-    kind: "survey", survey: { json: { pages: [pageJson] } }, selection: { name: el.name }, locales: ctx.locales,
-  });
+  return answerSurvey(messages, { kind: "survey", selection: { name: el.name }, locales: ctx.locales }, tools, { pages: [pageJson] });
 }
