@@ -195,7 +195,13 @@ The model loads an instruction file of its context by name; the server answers w
 `loading_instructions`), at most `maxLoadsPerStep` times. The loaded names travel in `loadedInstructions` of the signed
 turn and are in the system prompt of the later steps. A skill's tools are offered from the next model call of the same
 step on, and in every later step: the server derives them from the signed `loadedInstructions`, so the client sends
-nothing new.
+nothing new. An answer that loads may carry other calls: its reads (tools of `kind` `read`, and of `kind` `navigate`
+when the answer has no write: a navigation would show what the dropped write makes) are checked (§9.5) and are the
+step's calls, with the loaded names, and the model is not asked again within the step; its writes, `ask_user` and
+`reply` were written before the skill's text, so they are dropped (`DROPPED`, `with_load`) and the model sends them
+again. A load of a file already loaded (at an earlier step, or earlier in this one) gets the short result
+`{ ok: true, data: "already loaded (its text is in the system prompt)" }` (or `"... is above"`), not the text again: a
+second copy reads as a new instruction, and the model repeats the writes it has made.
 
 ### 9.4 Limits
 
@@ -210,8 +216,8 @@ keeps only a guard of 20 steps.
 A call is dropped when its tool is not offered, its arguments are not JSON or fail the schema, its `parseArg` is not a
 SurveyJS expression, it is a second `ask_user` or `reply`, or the step has too many calls. A tool of the context that is
 not offered is `not_loaded` (its skill is not loaded yet: the retry names the skill) or `not_allowed` (the restrictions,
-§6). When every call of an answer is dropped, the server asks the model once more and says what was wrong; then it
-answers `LLM_INVALID_OUTPUT`.
+§6). When every call of an answer is dropped, the server asks the model once more and says what was wrong (an answer with
+no call at all: that it had none, and to call `reply` when the request is done); then it answers `LLM_INVALID_OUTPUT`.
 
 ### 9.6 Data in the prompt
 
@@ -219,7 +225,12 @@ The system prompt holds only the bundle's texts, the locale line and the applica
 the client - the text, the context, the restrictions, tool results - goes into user and tool messages inside
 `<survey_data>` … `</survey_data>`; a delimiter inside the data is escaped. Only the newest context is sent in full,
 and only the tool results of the newest request: the results of earlier requests are replaced by a stub (a failure keeps
-its error).
+its error). A call with no result gets one: an `ask_user` that the next user message answers (`answerTo`) gets
+`{ ok: true, data: { answer, optionId? } }`, the author's text and the chosen option; `reply` and an unanswered
+`ask_user` get "shown to the author", any other call "not executed". A turn of the newest request that loaded skills
+(`loadedInstructions`) is preceded by its `load_instructions` calls, each with the result "loaded (its text is in the
+system prompt)": the model sees what it loaded. Their ids are `load-<message index>-<position>`, letters, digits and
+`-` only, whatever the names (`pattern:masks` is not a valid id for every provider).
 
 ### 9.7 The application's instructions
 
