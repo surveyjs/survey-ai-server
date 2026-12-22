@@ -94,8 +94,16 @@ performs (`addElement`, `removeElement`, `moveElement`, `setProperty`, `select`;
 - Client tools run in the client. Reads (`get_outline`, `get_element`, `search_elements`, `list_questions`,
   `get_property_schema`, `get_expression_context`) return data; `select_element` moves the selection; write tools
   propose or change (§4). `get_element` returns an element's JSON within the context budget and names the properties
-  left out in `omitted`; its `properties` reads only those. `get_outline` lists the pages and elements with their
-  logic.
+  left out in `omitted`; its `properties` reads only those. `get_outline` without `page` lists the pages and
+  elements with their logic. `get_outline({ page, from? })` lists one page on every level of nesting, in document
+  order, each element with its `parent` and, inside a dynamic panel's template, its `address`. `page` is the page's
+  name, title or number (`"4"`); an unknown page is `NOT_FOUND` with the pages listed. The list stops at the context
+  budget: `total` counts the page's elements and `next` is the position to read on from (`from: next`).
+- `update_elements` takes either `changes` (each element with its properties) or `select` with `properties`: the
+  same properties on every question of a page (`page`: name, title or number) or of a panel (`container`), on every
+  level, template questions included; `types` selects elements of those types instead. Elements a property does not
+  apply to are skipped and named in the result: `{ selected, applied, sample, skipped? }`, at most 20 addresses in
+  `sample`. Each element is written as one in `changes` would be (§6), and the whole call is one undo step.
 - A context offers its own tools to every model call and a skill's tools once the skill is loaded (§8.5, §9.3).
 - `ask_user({ question, options, allowFreeText? })` and `reply({ kind, text })`, `kind` one of `explanation`, `info`,
   `refusal`, `failure`, end a request.
